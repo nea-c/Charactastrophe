@@ -139,18 +139,21 @@ input { user-select: text; }
   background: var(--gold);
 }
 #btn-notes {
+  /* Keep the label centered where the former Details button sat. */
+  --notes-offset: 2.2em;
   position: fixed;
-  right: max(.5vw,env(safe-area-inset-right));
-  bottom: max(.6dvh,env(safe-area-inset-bottom));
+  right: calc(max(1.65vw,10px,env(safe-area-inset-right)) + var(--notes-offset));
+  bottom: calc(max(2.2dvh,10px,env(safe-area-inset-bottom)) + clamp(17px,2.4dvh,26px));
+  translate: 50% 50%;
   min-width: 64px;
   min-height: 44px;
-  padding: 0 1.2em;
   color: #ffffffc4;
   font: 500 clamp(13px,.96vw,18px)/1 'Segoe UI','Yu Gothic UI',sans-serif;
   letter-spacing: .04em;
   text-shadow: 0 1px 3px #10130f;
 }
-#version { font-size: 1.08em; }
+#btn-notes:lang(en) { --notes-offset: 2.75em; }
+#version { font-size: 1.3em; }
 @media (hover: hover) {
   #btn-notes:hover { color: var(--gold); }
 }
@@ -1427,7 +1430,9 @@ h1 span:last-child { color: var(--gold); letter-spacing: .03em; margin-left: .11
   #btn-notes {
     position: static;
     align-self: flex-end;
-    margin-right: calc(-1 * var(--pad));
+    margin-right: var(--notes-offset);
+    translate: 50% 0;
+    padding-top: 6px;
   }
   .streamer { min-height: clamp(32px,5.2dvh,58px); margin: 0 0 .74dvh; }
   .lobby-copy .mon { display: none; }
