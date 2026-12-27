@@ -4,11 +4,12 @@ import { previousDyes } from './result-v1'
 
 export const MATCH_MS = 180_000
 export const READY_MS = 3000
-export type Rules = 1 | 2
-export const CURRENT_RULES = 2
-export const BREAK_COUNT = new Set(shapeGroup.values()).size
-const OLD_BREAK_COUNT = new Set(shapePage.values()).size
-export const breakCount = (rules: Rules) => rules===1 ? OLD_BREAK_COUNT : BREAK_COUNT
+// The result header identifies the rules used when the match was played.
+export const BREAK_LIMITS = {1:5, 2:2, 3:5} as const
+export type Rules = keyof typeof BREAK_LIMITS
+export const CURRENT_RULES = 3
+export const BREAK_COUNT = BREAK_LIMITS[CURRENT_RULES]
+const MAX_BREAK_BONUS = .1
 export const PHOTO_MS = 60_000
 export const PHOTO_COUNT = MATCH_MS / PHOTO_MS
 export type Side = 0 | 1
@@ -21,9 +22,11 @@ export type Command = Input | { action:'break', key:Key }
 export type Breaks = [Key[],Key[]]
 
 export function canBreak(used: readonly Key[], key: Key, rules: Rules = CURRENT_RULES) {
+  if (!shapePage.has(key) || used.length>=BREAK_LIMITS[rules]) return false
+  if (rules===3) return !used.includes(key)
+  // Legacy links allowed one choice per tab (v1) or per category (v2).
   const groups = rules===1 ? shapePage : shapeGroup
-  const slot = groups.get(key)
-  return !!slot && !used.some(k => groups.get(k)===slot)
+  return !used.some(k => groups.get(k)===groups.get(key))
 }
 
 const factor: Partial<Record<Key,number>> = {
@@ -45,7 +48,7 @@ function gap(key: Key, a: number, b: number) {
 
 // Only the final comparison needs the two recipes. No running total is kept.
 export function winner(match: Match): Side | null {
-  const {figure,goal,original} = match
+  const {figure,goal,original,rules} = match
   let margin = 0
   for (const key of keys) {
     // A hidden dye must not win or lose points. Inactive finishes look matte.
@@ -60,12 +63,18 @@ export function winner(match: Match): Side | null {
     }
     const first = difference(original[0])
     const second = difference(original[1])
-    // Spending a use never moves the ordinary midpoint. Only the player whose
-    // target actually extends in the final direction can earn the extra weight.
-    const beyond = actual===value ? 0 : excess(actual)
-    const towardsGoal = beyond!==0 && goal.some(g => excess(g[key])*beyond>0)
-    const strength = towardsGoal ? 1+Math.abs(beyond) : 1
-    margin += (second-first)*(factor[key] ?? 1)*strength
+    let points = (second-first)*(factor[key] ?? 1)
+    if (actual!==value) {
+      // Only the player who extended their target in this direction gets the
+      // bonus. Apply it after weighting so every feature has the same cap.
+      const beyond = excess(actual)
+      const side = goal.findIndex(target => excess(target[key])*beyond>0)
+      if (side!==-1) {
+        if (rules===3) points += (side===0 ? 1 : -1)*MAX_BREAK_BONUS*Math.abs(beyond)
+        else points *= 1+Math.abs(beyond)
+      }
+    }
+    margin += points
   }
   return Math.abs(margin) < 1e-7 ? null : margin>0 ? 0 : 1
 }
@@ -166,7 +175,7 @@ export class Match {
   }
 
   remaining(side: Side) {
-    return breakCount(this.rules)-this.breaks[side].length
+    return BREAK_LIMITS[this.rules]-this.breaks[side].length
   }
 
   private addBreak(side: Side, key: Key) {

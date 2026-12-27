@@ -18,7 +18,7 @@ type Packet = {
   name?: string
 }
 
-const appId = 'face-tug-p2p-3d-v10'
+const appId = 'face-tug-p2p-3d-v11'
 
 export function peerConfig() {
   // Trystero closes the channel and the peer in succession. Allow the web

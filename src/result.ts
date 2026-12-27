@@ -1,9 +1,9 @@
-import { breakCount, CURRENT_RULES, canBreak, Match, PHOTO_COUNT, type Breaks, type Side } from './match'
+import { BREAK_LIMITS, canBreak, Match, PHOTO_COUNT, type Breaks, type Rules, type Side } from './match'
 import { bounded, DEFAULT, isPaint, keys, paints } from './types'
 
 // The header records how to reconstruct both targets from the seed. No room
 // code, nickname or peer identifier is part of the URL.
-const maxBreaks = 2*Math.max(breakCount(1),breakCount(CURRENT_RULES))
+const maxBreaks = 2*Math.max(...Object.values(BREAK_LIMITS))
 const maxFrame = keys.length + 2*paints.length + maxBreaks
 const MAX_LENGTH = Math.ceil((7+maxBreaks+PHOTO_COUNT*maxFrame)*4/3)
 
@@ -38,14 +38,14 @@ export function decodeResult(code: string | null) {
       return data.charCodeAt(i++)
     }
     const header = read()
-    const rules = header>>1
-    if (rules!==1 && rules!==CURRENT_RULES) return
+    const rules = (header>>1) as Rules
+    if (!Object.hasOwn(BREAK_LIMITS,rules)) return
     const side = (header&1) as Side
     const match = new Match(read()*0x1000000+read()*0x10000+read()*256+read(),rules)
     const breaks: Breaks = [[],[]]
     for (const list of breaks) {
       const count = read()
-      if (count>breakCount(rules)) return
+      if (count>BREAK_LIMITS[rules]) return
       for (let j=0; j<count; j++) {
         const key = keys[read()]
         if (!key || !canBreak(list,key,rules)) return

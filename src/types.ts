@@ -128,8 +128,7 @@ export const groups: { name: string, icon: string, pages: Page[] }[] = [
   ] }
 ]
 
-// Shape categories share a single use across their tabs. Page identity is
-// retained for restoring the earlier shared results.
+// Keep both group and page membership for results played under older rules.
 export const shapeGroup = new Map<Key,'body' | 'face'>()
 export const shapePage = new Map<Key,Page>()
 for (const group of groups) {

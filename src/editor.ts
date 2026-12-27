@@ -1,5 +1,5 @@
 import {
-  DEFAULT, choices, groups, hairOrder, isChoice, isPaint, limit, minimum, shapeGroup,
+  DEFAULT, choices, groups, hairOrder, isChoice, isPaint, limit, minimum, shapePage,
   type CameraView, type Choice, type Figure, type Key
 } from './types'
 import { hex } from './palette'
@@ -107,7 +107,7 @@ export class Editor {
     const select = (e: Event) => {
       const row = (e.target as Element).closest<HTMLElement>('.row')
       const key = row?.dataset.key as Key | undefined
-      if (key && key!==this.active && shapeGroup.has(key)) {
+      if (key && key!==this.active && shapePage.has(key)) {
         this.active = key
         this.refresh()
       }
@@ -182,9 +182,7 @@ export class Editor {
   begin(battle?: Battle) {
     this.end()
     this.sections.forEach((el,i) => {
-      const caption = el.querySelector('span')!
-      caption.textContent = sectionName(groups[i].name)
-      caption.dataset.used = t('used')
+      el.querySelector('span')!.textContent = sectionName(groups[i].name)
     })
     this.battle = battle
     this.current = {...DEFAULT}
@@ -284,15 +282,13 @@ export class Editor {
     if (!this.match || !this.active) return
     const used = this.match.breaks[this.side]
     const remaining = this.match.remaining(this.side)
-    const group = shapeGroup.get(this.active)
     const available = canBreak(used,this.active)
-    const state = !remaining ? 'empty' : !group ? 'unavailable' : available ? 'ready' : 'spent'
-    const last = used.length===1 && shapeGroup.get(used[0])==='body' ? 'faceOnly' : 'bodyOnly'
-    const caption = t(!remaining ? 'exhausted' : remaining===1 && !available ? last : 'limit')
+    const state = !remaining ? 'empty' : available ? 'ready' : used.includes(this.active) ? 'spent' : 'unavailable'
+    const caption = state==='spent' ? localized('突破済','Used') : t(remaining ? 'limit' : 'exhausted')
     const item = label(this.active)[0]
     const title = !remaining ? t('noUses') :
       available ? localized(item+'を限界突破','Limit Break · '+item) :
-      remaining===1 ? t(last) : t('shapesOnly')
+      state==='spent' ? localized(item+'は突破済み','Limit Break already used on '+item) : t('shapesOnly')
     const captionEl = this.skill.querySelector('span')!
     const disabled = !this.ready || !available
     if (this.skill.disabled!==disabled) this.skill.disabled = disabled
@@ -302,15 +298,6 @@ export class Editor {
     if (this.skill.title!==title) this.skill.title = title
     const description = title+localized('　残り'+remaining+'回',', '+remaining+' left')
     if (this.skill.getAttribute('aria-label')!==description) this.skill.setAttribute('aria-label',description)
-    this.sections.forEach((button,i) => {
-      const category = groups[i]
-      const spent = used.some(k => shapeGroup.get(k)===category.icon)
-      if (button.classList.contains('spent')!==spent) {
-        button.classList.toggle('spent',spent)
-        if (spent) button.setAttribute('aria-label',sectionName(category.name)+' · '+t('used'))
-        else button.removeAttribute('aria-label')
-      }
-    })
   }
 
   update(match: Match, side: Side) {
