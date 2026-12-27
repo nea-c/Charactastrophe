@@ -26,6 +26,7 @@ const waitLabel = by('#wait-label')
 const word = by<HTMLInputElement>('#room-input')
 const nick = by<HTMLInputElement>('#nickname')
 const streamer = by<HTMLInputElement>('#streamer')
+const notes = by<HTMLDialogElement>('#patch-notes')
 const quick = by<HTMLButtonElement>('#btn-quick')
 const join = by<HTMLButtonElement>('#btn-room')
 const rematch = by<HTMLButtonElement>('#btn-rematch')
@@ -97,6 +98,7 @@ function updateAddress(code?: string) {
 }
 
 function show(next: keyof typeof stages) {
+  if (notes.open) notes.close()
   if (screen==='result' && next!=='result') {
     by('#btn-post').onclick = null
     updateAddress()
@@ -397,6 +399,8 @@ function controls() {
 }
 
 async function boot() {
+  by('#version').textContent = by('#patch-notes dt').textContent
+  by('#btn-notes').onclick = () => notes.showModal()
   languageMenu()
   identityMenu()
   sound.prepare()

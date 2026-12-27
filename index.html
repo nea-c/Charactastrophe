@@ -101,9 +101,8 @@
                 <input id="nickname" placeholder="入力必須" required autocomplete="off" spellcheck="false" dir="auto">
               </div>
               <label class="streamer">
-                <input id="streamer" type="checkbox" data-aria="streamer" aria-label="配信者モード" aria-describedby="streamer-help">
-                <span data-text="streamer">配信者モード</span>
-                <small id="streamer-help" data-text="hideNames">相手の名前を隠す</small>
+                <input id="streamer" type="checkbox">
+                <span data-text="hideNames">相手の名前を隠す</span>
               </label>
               <button class="match" id="btn-quick" data-mode="quick" disabled data-text="quick">クイックマッチ</button>
               <form class="room" id="room-form" novalidate>
@@ -126,6 +125,23 @@
         <div class="lobby-art">
           <canvas id="portraits" aria-label="キャラクターの3D表示" data-aria="model"></canvas>
         </div>
+        <div class="release">
+          <span id="version"></span>
+          <button id="btn-notes" aria-haspopup="dialog" aria-controls="patch-notes" aria-describedby="version" data-text="details">詳細</button>
+        </div>
+        <dialog id="patch-notes" class="ink" aria-labelledby="notes-title">
+          <header>
+            <svg class="mon" aria-hidden="true"><use href="#crest"/></svg>
+            <h2 id="notes-title" data-text="patchNotes">パッチノート</h2>
+            <form method="dialog">
+              <button class="match" data-text="close">閉じる</button>
+            </form>
+          </header>
+          <dl>
+            <dt>r1.0</dt>
+            <dd data-text="initialRelease">初版</dd>
+          </dl>
+        </dialog>
       </section>
 
       <section id="club" hidden aria-labelledby="club-title">
