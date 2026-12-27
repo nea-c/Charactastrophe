@@ -30,7 +30,6 @@ const messages = {
   title: ['キャラクリ', 'Avatar '],
   subtitle: ['バトル', 'Clash'],
   howToPlay: ['遊び方', 'How to Play'],
-  details: ['詳細', 'Details'],
   patchNotes: ['パッチノート', 'Patch Notes'],
   initialRelease: ['初版', 'Initial release'],
   close: ['閉じる', 'Close'],

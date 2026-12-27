@@ -100,9 +100,10 @@ input { user-select: text; }
   pointer-events: none;
 }
 #lobby { position: relative; grid-template-columns: minmax(410px,39%) 1fr; }
-.language, .release {
+.language {
   position: absolute;
   z-index: 2;
+  top: max(2.2dvh,10px,env(safe-area-inset-top));
   right: max(1.65vw,10px,env(safe-area-inset-right));
   display: flex;
   align-items: center;
@@ -113,8 +114,7 @@ input { user-select: text; }
   box-shadow: 0 2px 6px #10130f33;
   font: 600 clamp(13px,.96vw,18px)/1 'Segoe UI','Yu Gothic UI',sans-serif;
 }
-#lobby:has(#waiting:not([hidden])) :is(.language,.release,#btn-guide) { display: none; }
-.language { top: max(2.2dvh,10px,env(safe-area-inset-top)); }
+#lobby:has(#waiting:not([hidden])) :is(.language,#btn-notes,#btn-guide) { display: none; }
 .language .icon { font-size: .87em; margin-right: .37em; color: var(--gold); }
 .language button {
   height: 100%;
@@ -138,23 +138,27 @@ input { user-select: text; }
   height: 2px;
   background: var(--gold);
 }
-.release {
-  bottom: max(2.2dvh,10px,env(safe-area-inset-bottom));
-  padding: 0;
-}
-#version {
-  padding: 0 .94em;
-  color: var(--gold);
-  font-size: 1.08em;
-  letter-spacing: .04em;
-}
 #btn-notes {
-  height: 100%;
-  padding: 0 1.1em;
-  border-left: 1px solid var(--edge);
-  background: #c7af7414;
+  position: fixed;
+  right: max(.5vw,env(safe-area-inset-right));
+  bottom: max(.6dvh,env(safe-area-inset-bottom));
+  min-width: 64px;
+  min-height: 44px;
+  padding: 0 1.2em;
+  color: #ffffffc4;
+  font: 500 clamp(12px,.94vw,16px)/1 'Segoe UI',sans-serif;
+  letter-spacing: .04em;
+  text-shadow: 0 1px 3px #10130f;
 }
-#btn-notes:hover { background: #e5c57729; }
+@media (hover: hover) {
+  #btn-notes:hover { color: var(--gold); }
+}
+#btn-notes:focus-visible {
+  color: var(--gold);
+  outline: none;
+  text-decoration: underline;
+  text-underline-offset: .25em;
+}
 #patch-notes {
   position: fixed;
   width: min(27em,92vw);
@@ -187,6 +191,7 @@ input { user-select: text; }
 #patch-notes dt { color: var(--gold); font: bold 1.22em/1.3 var(--number); }
 #patch-notes dd { margin: 0; padding-left: 1.25em; border-left: 1px solid var(--edge); }
 .lobby-inner {
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1309,8 +1314,7 @@ h1 span:last-child { color: var(--gold); letter-spacing: .03em; margin-left: .11
   :lang(en) .views button { padding-inline: .12em; gap: .17em; }
 }
 @media (max-width: 495px), (max-height: 415px) {
-  .language, .release { height: 34px; font-size: 12px; }
-  .language { padding: 0 .12em; }
+  .language { height: 34px; padding: 0 .12em; font-size: 12px; }
   .language .icon { display: none; }
   :lang(en) .views .icon { display: none; }
   :lang(en) .parts button { font-size: .88em; }
@@ -1412,29 +1416,22 @@ h1 span:last-child { color: var(--gold); letter-spacing: .03em; margin-left: .11
   .lobby-inner, .editor { grid-row: 2; }
   .ink { box-shadow: inset 0 1px var(--edge); }
   .ink::after { inset: 0; }
-  #lobby {
-    --release-height: calc(38px + env(safe-area-inset-bottom));
-    grid-template-rows: minmax(0,36dvh) minmax(min-content,1fr) auto;
-  }
+  #lobby { grid-template-rows: minmax(0,36dvh) minmax(min-content,1fr); }
   .lobby-inner {
-    max-height: calc(82dvh - var(--release-height));
-    padding: 1.2dvh var(--pad);
+    max-height: 82dvh;
+    padding: 1.2dvh var(--pad) env(safe-area-inset-bottom);
   }
-  .release {
+  .lobby-copy { margin-top: auto; }
+  #btn-notes {
     position: static;
-    justify-content: flex-end;
-    height: var(--release-height);
-    padding: 0 var(--pad) env(safe-area-inset-bottom);
-    border: 0;
-    border-top: 1px solid var(--line);
-    box-shadow: none;
+    align-self: flex-end;
+    margin-right: calc(-1 * var(--pad));
   }
-  #btn-notes { border: 1px solid var(--edge); height: 30px; }
   .streamer { min-height: clamp(32px,5.2dvh,58px); margin: 0 0 .74dvh; }
   .lobby-copy .mon { display: none; }
   .lobby-copy h1 { font-size: clamp(26px,7.5vw,48px); }
   #btn-guide { margin-top: .35em; font-size: .96em; min-height: clamp(32px,4.7dvh,46px); }
-  .menu { margin-top: 0; width: min(95%,400px); }
+  .menu { margin: 0 0 auto; width: min(95%,400px); }
   .menu-label { margin: 1.7dvh 0 .78dvh; }
   .menu button, .room input, .identity input { height: clamp(31px,5.45dvh,56px); }
   .lobby-art::after { background: linear-gradient(transparent 80%,#0b0c0b66); }
@@ -1588,7 +1585,7 @@ h1 span:last-child { color: var(--gold); letter-spacing: .03em; margin-left: .11
   .finishes .value-controls button { height: 1.78em; }
 }
 @media (max-height: 680px) and (orientation: portrait) {
-  .lobby-inner { padding-block: 1dvh; }
+  .lobby-inner { padding-top: 1dvh; }
   .menu-label { margin: 1dvh 0 .7dvh; }
   .menu .play, .room { margin-top: .96dvh; }
   .finishes .rows { --rh: 4.6dvh; gap: 1px; }
