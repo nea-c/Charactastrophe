@@ -72,10 +72,14 @@ export class Radiance {
     type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter
   })
   private quad = new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-    uniforms:{ portrait:{value:this.buffer.texture} },
+    uniforms:{ portrait:{value:this.buffer.texture}, glow:{value:1}, toneMappingExposure:{value:1} },
     vertexShader:screen, depthTest:false, depthWrite:false,
     fragmentShader:`
+      #ifndef TONE_MAPPING
+        #include <tonemapping_pars_fragment>
+      #endif
       uniform sampler2D portrait;
+      uniform float glow;
       varying vec2 vUv;
       vec3 spread(float level) {
         vec3 c = textureLod(portrait,vUv,level).rgb;
@@ -84,9 +88,14 @@ export class Radiance {
       void main() {
         vec3 base = texture2D(portrait,vUv).rgb;
         vec3 halo = .145*spread(3.) + .19*spread(4.5) + .17*spread(5.8);
-        gl_FragColor = vec4(base+halo,1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
+        gl_FragColor = vec4(base+glow*halo,1.);
+        #ifdef TONE_MAPPING
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        #else
+          // The offscreen GIF target needs the same exposure and sRGB as the canvas.
+          gl_FragColor = sRGBTransferOETF(vec4(ACESFilmicToneMapping(gl_FragColor.rgb),1.));
+        #endif
       }`
   }))
 
@@ -94,11 +103,14 @@ export class Radiance {
     this.quad.frustumCulled = false
   }
 
-  draw(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera, w: number, h: number) {
+  draw(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera, w: number, h: number,
+    output: T.WebGLRenderTarget | null = null, glow = true) {
+    this.quad.material.uniforms.glow.value = glow ? 1 : 0
+    this.quad.material.uniforms.toneMappingExposure.value = renderer.toneMappingExposure
     this.buffer.setSize(w,h)
     renderer.setRenderTarget(this.buffer)
     renderer.render(scene,camera)
-    renderer.setRenderTarget(null)
+    renderer.setRenderTarget(output)
     renderer.render(this.quad,camera)
   }
 }

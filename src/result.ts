@@ -1,0 +1,78 @@
+import { BREAK_COUNT, canBreak, Match, PHOTO_COUNT, type Breaks, type Side } from './match'
+import { bounded, DEFAULT, isPaint, keys } from './types'
+
+// Version 1 stores the original seed, whose view this is, both players' limit
+// breaks and the three figures. A room code or a peer identifier is never needed.
+const VERSION = 1
+const MAX_LENGTH = 256
+
+function base64url(data: number[]) {
+  return btoa(String.fromCharCode(...data)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
+}
+
+export function encodeResult(match: Match, side: Side) {
+  const { seed, breaks, snapshots, figure, opened } = match
+  const bytes = [VERSION*2+side,seed>>>24,seed>>>16&255,seed>>>8&255,seed&255]
+  for (const list of breaks) {
+    bytes.push(list.length,...list.map(key => keys.indexOf(key)))
+  }
+  for (const frame of [...snapshots,figure]) {
+    for (const key of keys) {
+      const value = frame[key]
+      if (isPaint(key)) bytes.push(value>>>16,value>>>8&255,value&255)
+      else if (opened.has(key)) bytes.push((value+100)>>>8,(value+100)&255)
+      else bytes.push(value)
+    }
+  }
+  return base64url(bytes)
+}
+
+export function decodeResult(code: string | null) {
+  if (!code || code.length>MAX_LENGTH || !/^[a-zA-Z0-9_-]+$/.test(code)) return
+  try {
+    const data = atob(code.replaceAll('-','+').replaceAll('_','/'))
+    let i = 0
+    const read = () => {
+      if (i>=data.length) throw new RangeError()
+      return data.charCodeAt(i++)
+    }
+    const header = read()
+    if ((header>>1)!==VERSION) return
+    const side = (header&1) as Side
+    const match = new Match(read()*0x1000000+read()*0x10000+read()*256+read())
+    const breaks: Breaks = [[],[]]
+    for (const list of breaks) {
+      const count = read()
+      if (count>BREAK_COUNT) return
+      for (let j=0; j<count; j++) {
+        const key = keys[read()]
+        if (!key || !canBreak(list,key)) return
+        list.push(key)
+      }
+    }
+    match.restoreBreaks(breaks)
+    for (let j=0; j<PHOTO_COUNT; j++) {
+      const frame = {...DEFAULT}
+      for (const key of keys) {
+        const extended = match.opened.has(key)
+        const value = isPaint(key) ? read()*65536+read()*256+read() :
+          extended ? read()*256+read()-100 : read()
+        if (bounded(key,value,extended)!==value) return
+        frame[key] = value
+      }
+      if (j===PHOTO_COUNT-1) Object.assign(match.figure,frame)
+      else match.snapshots.push(frame)
+    }
+    if (i!==data.length || encodeResult(match,side)!==code) return
+    return { match, side }
+  } catch {
+    // Incomplete base64 data and truncated links return to the title screen.
+    return
+  }
+}
+
+export function resultUrl(code: string) {
+  const url = new URL('https://avatarclash.neac.work/')
+  url.searchParams.set('result',code)
+  return url.href
+}

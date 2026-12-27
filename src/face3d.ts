@@ -35,6 +35,10 @@ function contactShadow() {
   return plane
 }
 
+const emitsLight = (p: Figure) =>
+  (p.hair!==shaved && p.hairGlow>0) || (p.beard!==0 && p.beardGlow>0) ||
+  p.skinGlow+p.shirtGlow+p.pantsGlow>0
+
 const tall = (hair: number) => [11,13,14,15,17,19].includes(hair)
 const wide = (hair: number) => hair===12 || hair===15 || hair===18
 
@@ -375,8 +379,7 @@ export class Portraits {
     this.room.material.uniforms.pane.value.set(index,this.count,blur,aspect*this.count)
     this.renderer.setViewport(x,0,w,h)
     this.renderer.setScissor(x,0,w,h)
-    const glowing = (p.hair!==shaved && p.hairGlow>0) || (p.beard!==0 && p.beardGlow>0) || p.skinGlow+p.shirtGlow+p.pantsGlow>0
-    if (glowing && this.radiance) this.radiance.draw(this.renderer,this.scene,camera,w,h)
+    if (emitsLight(p) && this.radiance) this.radiance.draw(this.renderer,this.scene,camera,w,h)
     else this.renderer.render(this.scene,camera)
   }
 
@@ -446,11 +449,78 @@ export class Portraits {
     return {hair,beard}
   }
 
-  photo() {
-    const a = document.createElement('canvas')
-    a.width = Math.floor(this.width/this.count)
-    a.height = this.height
-    a.getContext('2d')!.drawImage(this.canvas,this.count === 3 ? -a.width : 0,0)
-    return a.toDataURL('image/png')
+  // Render a separate model into a square texture. The visible comparison,
+  // its camera and the selected history frame never become part of the GIF.
+  private portraitModel?: Character
+
+  turntable(final: Figure, size: number) {
+    const model = this.portraitModel ??= this.make()
+    model.reflect(this.scene.environment!)
+    model.apply(final)
+    const target = new T.WebGLRenderTarget(size,size)
+    if (!this.radiance) target.texture.colorSpace = T.SRGBColorSpace
+    const eye = eyeLine(final)
+    const scale = headScale(final)
+    const pivot = .28
+    let top = 1.32*scale, radius = 1.58*scale
+    for (const part of model.root.children) {
+      if (!part.visible || !(part instanceof T.Mesh)) continue
+      const v = part.geometry.attributes.position.array
+      for (let i=0; i<v.length; i+=3) {
+        const y = v[i+1]*model.root.scale.y+model.root.position.y-eye
+        if (y<-.65*scale) continue
+        top = Math.max(top,y+.16*scale)
+        radius = Math.max(radius,Math.hypot(v[i],v[i+2]-pivot)+.12*scale)
+      }
+    }
+    const lower = (final.beard>=15 ? 2.18 : 1.94)*scale
+    const center = eye+(top-lower)/2
+    const half = Math.max(1.74*scale,(top+lower)/2,Math.min(radius,2.47*scale))
+    const camera = new T.OrthographicCamera(-half,half,half,-half,.1,95)
+    const r = this.renderer
+    const glow = emitsLight(final)
+    const line = size*4
+    const row = new Uint8Array(line)
+    return {
+      frame:(angle: number) => {
+        const pixels = new Uint8Array(size*line)
+        const previous = r.getRenderTarget()
+        const visible = this.people.map(avatar => avatar.root.visible)
+        const ground = this.shadow.visible
+        const background = this.room.visible
+        const pane = this.room.material.uniforms.pane.value
+        const oldPane = pane.clone()
+        try {
+          for (const avatar of this.people) avatar.root.visible = false
+          this.shadow.visible = false
+          this.room.visible = true
+          pane.set(0,1,1,1)
+          this.scene.add(model.root)
+          model.root.rotation.y = angle
+          camera.position.set(pivot*Math.sin(angle),center,32)
+          if (this.radiance) this.radiance.draw(r,this.scene,camera,size,size,target,glow)
+          else {
+            r.setRenderTarget(target)
+            r.render(this.scene,camera)
+          }
+          r.readRenderTargetPixels(target,0,0,size,size,pixels)
+        } finally {
+          r.setRenderTarget(previous)
+          this.scene.remove(model.root)
+          this.people.forEach((avatar,i) => { avatar.root.visible = visible[i] })
+          this.shadow.visible = ground
+          this.room.visible = background
+          pane.copy(oldPane)
+        }
+        // WebGL reads from the bottom left. GIF rows begin at the top.
+        for (let a=0,b=pixels.length-line; a<b; a+=line,b-=line) {
+          row.set(pixels.subarray(a,a+line))
+          pixels.copyWithin(a,b,b+line)
+          pixels.set(row,b)
+        }
+        return pixels
+      },
+      dispose:() => target.dispose()
+    }
   }
 }

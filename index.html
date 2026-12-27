@@ -267,11 +267,33 @@
             <div id="moments" role="group" aria-labelledby="history-title"></div>
           </div>
           <div class="result-actions">
-            <button class="match" id="btn-save-photo" data-text="save">画像を保存</button>
+            <button class="match" id="btn-post" aria-haspopup="dialog" data-text="post">Xにポスト</button>
             <button class="play" id="btn-rematch" data-text="rematch">再戦</button>
             <button class="match" id="btn-back-lobby" data-text="menu">対戦メニュー</button>
           </div>
         </footer>
+        <dialog id="post-sheet" class="ink" aria-labelledby="post-title">
+          <header>
+            <h3 id="post-title" data-text="post">Xにポスト</h3>
+            <button class="match" id="post-close" data-text="postClose" autofocus>閉じる</button>
+          </header>
+          <div class="post-body">
+            <div class="post-picture">
+              <img hidden id="post-preview" alt="完成した顔の回転GIF">
+              <span id="post-status" role="status"></span>
+            </div>
+            <div class="post-details">
+              <p id="post-text"></p>
+              <a id="post-url" target="_blank" rel="noopener noreferrer"></a>
+              <div class="post-actions">
+                <button id="post-share" hidden class="play" data-text="postShare"></button>
+                <span id="share-hint" hidden data-text="shareHint"></span>
+                <button id="post-web" class="match" disabled data-text="postWeb"></button>
+                <span id="attach-hint" data-text="attachHint"></span>
+              </div>
+            </div>
+          </div>
+        </dialog>
       </section>
     </main>
     <script type="module" src="./src/main.ts"></script>

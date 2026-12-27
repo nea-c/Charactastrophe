@@ -7,7 +7,9 @@ import { winner, MATCH_MS, type Match, type Side } from './match'
 import { DEFAULT, type Figure, type Difficulty } from './types'
 import { sound } from './sound'
 import type { Mode } from './network'
-import { applyLanguage, gameTitle, initialLanguage, localized, t, type Language, type Message } from './i18n'
+import { applyLanguage, initialLanguage, localized, t, type Language, type Message } from './i18n'
+import { decodeResult, encodeResult } from './result'
+import { setupPost } from './post'
 
 const pose: Figure = {
   ...DEFAULT, hair:5, hairColor:0x512e1c, beard:3, beardColor:0x512e1c, shirt:0x294b55, shirtMetal:58, skin:0x935836,
@@ -26,6 +28,7 @@ const countdown = by('#countdown')
 const canvas = by<HTMLCanvasElement>('#portraits')
 let scene: Portraits
 let editor: Editor
+let posting: ReturnType<typeof setupPost>
 let difficulty: Difficulty = 'normal'
 let battle: Battle | undefined
 let lastSecond = -10
@@ -59,7 +62,18 @@ function languageMenu() {
 
 const stages = {lobby:'.lobby-art',guide:'.guide-art',game:'.pair',result:'.trio'}
 
+function updateAddress(code?: string) {
+  const url = new URL(location.href)
+  for (const key of ['room','mode','result']) url.searchParams.delete(key)
+  if (code) url.searchParams.set('result',code)
+  if (url.href!==location.href && location.protocol!=='file:') history.replaceState(null,'',url)
+}
+
 function show(next: keyof typeof stages) {
+  if (screen==='result' && next!=='result') {
+    posting.reset()
+    updateAddress()
+  }
   screen = next
   for (const id of Object.keys(stages)) by('#'+id).hidden = id !== next
   by(stages[next]).prepend(canvas)
@@ -78,12 +92,7 @@ function lobby(message: Message | null = null) {
   show('lobby')
   scene.show(pose)
   scene.view('face',-.36)
-  const url = new URL(location.href)
-  if (url.searchParams.has('room')) {
-    url.searchParams.delete('room')
-    url.searchParams.delete('mode')
-    history.replaceState(null,'',url)
-  }
+  updateAddress()
 }
 
 function time(elapsed: number) {
@@ -110,13 +119,19 @@ function draw(match: Match, side: Side) {
   scene.change(match.figure,match.goal[side])
 }
 
-function result(match: Match, side: Side) {
+function result(match: Match, side: Side, shared = false) {
   editor.end()
   const me = match.goal[side], them = match.goal[1-side]
   const first = winner(match)
-  sound.end()
-  by('#verdict').textContent = t(first===null ? 'draw' : first===side ? 'win' : 'loss')
-  rematch.disabled = false
+  if (!shared) sound.end()
+  const verdict = t(first===null ? 'draw' : first===side ? 'win' : 'loss')
+  const code = encodeResult(match,side)
+  updateAddress(code)
+  posting.set(match.figure,code,verdict)
+  by('#verdict').textContent = verdict
+  by('.result-labels [data-text="myTarget"]').textContent = t(shared ? 'creatorTarget' : 'myTarget')
+  rematch.hidden = rematch.disabled = shared
+  by('#btn-back-lobby').className = shared ? 'play' : 'match'
   rematch.textContent = t('rematch')
   show('result')
   const frames = [...match.snapshots,match.figure]
@@ -206,11 +221,12 @@ function start(mode: Mode | 'cpu') {
 }
 
 function controls() {
+  posting = setupPost(scene)
   setupGuide(scene,pose,open => open ? show('guide') : lobby())
   document.addEventListener('click',e => {
     const button = (e.target as Element).closest('button')
     if (!button || button.disabled || button.matches('[data-option],[data-step],[data-pick],#volume-toggle')) return
-    sound.select(button.matches('[data-mode],#btn-rematch,#btn-room,#btn-save-photo,#break-limit'))
+    sound.select(button.matches('[data-mode],#btn-rematch,#btn-room,#btn-post,#break-limit'))
   },true)
   const levels = all('[data-level]')
   for (const el of levels) el.onclick = () => {
@@ -255,12 +271,6 @@ function controls() {
     rematch.textContent = t('waitingRematch')
     battle?.rematch()
   }
-  by('#btn-save-photo').onclick = () => {
-    const link = document.createElement('a')
-    link.href = scene.photo()
-    link.download = gameTitle()+'.png'
-    link.click()
-  }
 }
 
 async function boot() {
@@ -280,7 +290,11 @@ async function boot() {
   scene.view('face',-.36)
   controls()
   setNotice(null)
-  if (params.get('room')) start(params.get('mode') === 'local' ? 'local' : 'room')
+  if (params.has('result')) {
+    const shared = decodeResult(params.get('result'))
+    if (shared) result(shared.match,shared.side,true)
+    else updateAddress()
+  } else if (params.get('room')) start(params.get('mode') === 'local' ? 'local' : 'room')
 }
 
 void boot().catch(error => {
