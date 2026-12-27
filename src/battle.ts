@@ -18,14 +18,21 @@ interface Events {
   again: () => void
   disconnected: () => void
 }
+export interface State {
+  inputs: [Input,Input]
+  values: number[]
+  breaks: Breaks
+  final: boolean
+  snapshots?: number[][]
+}
+
 type Message =
   | {kind:'ping', sent:number}
   | {kind:'pong', sent:number, now:number}
   | {kind:'start', seed:number, start:number}
   | {kind:'again', seed:number}
   | {kind:'intent', seed:number, seq:number, input:Command}
-  | {kind:'state', seed:number, rev:number, ack:number, inputs:[Input,Input], values:number[],
-    breaks:Breaks, final:boolean, snapshots?:number[][]}
+  | ({kind:'state', seed:number, rev:number, ack:number} & State)
 
 function validInput(o: Input, opened?: Set<Key>) {
   if (!o || typeof o!=='object' || 'action' in o) return false
@@ -54,6 +61,35 @@ function asFigure(values: number[]): Figure {
   return Object.fromEntries(keys.map((key,i) => [key,values[i]])) as Figure
 }
 
+export function applyState(m: Match, packet: State): boolean {
+  if (typeof packet.final!=='boolean') return false
+  if (!validBreaks(packet.breaks)) return false
+  const opened = new Set(packet.breaks.flat())
+  if (!Array.isArray(packet.inputs) || packet.inputs.length!==2 ||
+    !packet.inputs.every(o => validInput(o,opened))) return false
+  if (!validValues(packet.values,opened)) return false
+  if (packet.final) {
+    const shots = packet.snapshots
+    if (!Array.isArray(shots) || shots.length!==PHOTO_COUNT-1 || !shots.every(values => validValues(values,opened))) return false
+    m.snapshots.splice(0,m.snapshots.length,...shots.map(asFigure))
+  }
+  m.restoreBreaks(packet.breaks)
+  keys.forEach((k,i) => { m.figure[k] = packet.values[i] })
+  m.inputs[0] = packet.inputs[0]
+  m.inputs[1] = packet.inputs[1]
+  return true
+}
+
+export function stateOf(m: Match, final: boolean): State {
+  return {
+    breaks:m.breaks,
+    inputs:m.inputs,
+    values:keys.map(k => m.figure[k]),
+    snapshots:final ? m.snapshots.map(p => keys.map(k => p[k])) : undefined,
+    final
+  }
+}
+
 export class Battle {
   private link?: Link
   private match?: Match
@@ -70,6 +106,8 @@ export class Battle {
   private sequence = 0
   private revision = 0
   private pending: Array<{seq:number,input:Command,elapsed:number}> = []
+  private retry = 0
+  private pingSent?: number
   private probes = 0
   private delay = Infinity
   private offset = 0
@@ -83,25 +121,33 @@ export class Battle {
       return
     }
     this.link = connect(mode,word,{
-      connected: host => {
-        this.side = host ? 0 : 1
-        this.events.connected()
-        if (host) {
-          // Measure the clock offset while both players see the match notice.
-          this.foundUntil = performance.now()+MATCH_FOUND_MS
-          this.syncClocks()
-        }
-      },
-      received: message => {
-        let packet: Message
-        try { packet = JSON.parse(message) } catch { return }
-        if (packet && !this.closed) this.receive(packet)
-      },
+      connected: host => this.paired(host),
+      received: message => this.message(message),
       disconnected: () => {
         this.close()
         this.events.disconnected()
       }
     })
+  }
+
+  joinTable(host: boolean, send: (message: string) => void) {
+    this.link = {send,close:() => {}}
+    this.paired(host)
+  }
+
+  private paired(host: boolean) {
+    this.side = host ? 0 : 1
+    this.events.connected()
+    if (host) {
+      this.foundUntil = performance.now()+MATCH_FOUND_MS
+      this.syncClocks()
+    }
+  }
+
+  message(message: string) {
+    let packet: Message
+    try { packet = JSON.parse(message) } catch { return }
+    if (packet && typeof packet==='object' && !this.closed) this.receive(packet)
   }
 
   private send(packet: Message) {
@@ -111,15 +157,26 @@ export class Battle {
   private syncClocks() {
     this.probes = 0
     this.delay = Infinity
-    this.send({kind:'ping',sent:performance.now()})
+    this.ping()
+  }
+
+  private ping() {
+    // A guest may receive its seat assignment just after the first ping.
+    window.clearTimeout(this.retry)
+    const sent = this.pingSent = performance.now()
+    this.retry = window.setTimeout(() => this.ping(),1100)
+    this.send({kind:'ping',sent})
   }
 
   private receive(packet: Message) {
-    if (packet.kind === 'ping' && this.side === 1) {
+    if (packet.kind === 'ping' && this.side === 1 && Number.isFinite(packet.sent)) {
       this.send({kind:'pong',sent:packet.sent,now:performance.now()})
       return
     }
     if (packet.kind === 'pong' && this.side === 0 && this.probes < 3) {
+      if (this.pingSent===undefined || packet.sent!==this.pingSent || !Number.isFinite(packet.now)) return
+      this.pingSent = undefined
+      window.clearTimeout(this.retry)
       const now = performance.now()
       const rtt = now-packet.sent
       if (rtt < this.delay) {
@@ -127,7 +184,7 @@ export class Battle {
         this.delay = rtt
       }
       if (++this.probes === 3) this.newRound()
-      else this.send({kind:'ping',sent:now})
+      else this.ping()
       return
     }
     if (packet.kind === 'start' && this.side === 1 && (!this.match || (this.ended && this.requested))) {
@@ -157,21 +214,8 @@ export class Battle {
     if (packet.kind === 'state' && this.side === 1) {
       if (!Number.isSafeInteger(packet.rev) || packet.rev <= this.revision) return
       if (!Number.isSafeInteger(packet.ack) || packet.ack<0 || packet.ack>this.sequence) return
-      if (!validBreaks(packet.breaks)) return
-      const opened = new Set(packet.breaks.flat())
-      if (!Array.isArray(packet.inputs) || packet.inputs.length!==2 ||
-        !packet.inputs.every(o => validInput(o,opened))) return
-      if (!validValues(packet.values,opened)) return
-      if (packet.final) {
-        const shots = packet.snapshots
-        if (!Array.isArray(shots) || shots.length!==PHOTO_COUNT-1 || !shots.every(values => validValues(values,opened))) return
-        m.snapshots.push(...shots.map(asFigure))
-      }
+      if (!applyState(m,packet)) return
       this.revision = packet.rev
-      m.restoreBreaks(packet.breaks)
-      keys.forEach((k,i) => { m.figure[k] = packet.values[i] })
-      m.inputs[0] = packet.inputs[0]
-      m.inputs[1] = packet.inputs[1]
       if (packet.final) {
         this.done(m)
         return
@@ -264,10 +308,7 @@ export class Battle {
     const m = this.match
     if (!m || !this.link) return
     this.send({
-      kind:'state',seed:m.seed,rev:++this.revision,ack:this.sequence,final,
-      breaks:m.breaks,
-      inputs:m.inputs,values:keys.map(k => m.figure[k]),
-      snapshots:final ? m.snapshots.map(p => keys.map(k => p[k])) : undefined
+      kind:'state',seed:m.seed,rev:++this.revision,ack:this.sequence,...stateOf(m,final)
     })
   }
 
@@ -306,6 +347,7 @@ export class Battle {
 
   close() {
     this.closed = true
+    window.clearTimeout(this.retry)
     window.clearTimeout(this.roundTimer)
     window.clearInterval(this.timer)
     this.link?.close()

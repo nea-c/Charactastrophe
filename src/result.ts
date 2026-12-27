@@ -1,10 +1,12 @@
 import { BREAK_COUNT, canBreak, Match, PHOTO_COUNT, type Breaks, type Side } from './match'
-import { bounded, DEFAULT, isPaint, keys } from './types'
+import { bounded, DEFAULT, isPaint, keys, paints } from './types'
 
 // Version 1 stores the original seed, whose view this is, both players' limit
 // breaks and the three figures. A room code or a peer identifier is never needed.
 const VERSION = 1
-const MAX_LENGTH = 256
+const maxBreaks = 2*BREAK_COUNT
+const maxFrame = keys.length + 2*paints.length + maxBreaks
+const MAX_LENGTH = Math.ceil((7+maxBreaks+PHOTO_COUNT*maxFrame)*4/3)
 
 function base64url(data: number[]) {
   return btoa(String.fromCharCode(...data)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')

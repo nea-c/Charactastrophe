@@ -76,6 +76,14 @@ function includeFigure(bounds: ReturnType<typeof normalFrame>, person: Character
   bounds.head = Math.max(bounds.head,headScale(p)/1.235)
 }
 
+export interface CameraPose {
+  mode: CameraView
+  rotation: number
+  pan: number
+  zoom: number
+  focus?: Choice
+}
+
 export class Portraits {
   private renderer: T.WebGLRenderer
   private scene = new T.Scene()
@@ -266,6 +274,23 @@ export class Portraits {
     this.draw()
   }
 
+  pose(): CameraPose {
+    const {mode,rotation,pan,zoom,focus} = this
+    return {mode,rotation,pan,zoom,focus}
+  }
+
+  follow(camera: CameraPose) {
+    const {mode,rotation,pan,zoom,focus} = camera
+    if (mode===this.mode && rotation===this.rotation && pan===this.pan &&
+      zoom===this.zoom && focus===this.focus) return
+    this.mode = mode
+    this.rotation = rotation
+    this.pan = pan
+    this.zoom = zoom
+    this.focus = focus
+    this.draw()
+  }
+
   private draw(which = 7) {
     this.dirty |= which
     if (this.frame) return
@@ -450,10 +475,10 @@ export class Portraits {
   }
 
   // Render a separate model into a square texture. The visible comparison,
-  // its camera and the selected history frame never become part of the GIF.
+  // its camera and the selected history frame never become part of the shared image.
   private portraitModel?: Character
 
-  turntable(final: Figure, size: number) {
+  portrait(final: Figure, size = 768) {
     const model = this.portraitModel ??= this.make()
     model.reflect(this.scene.environment!)
     model.apply(final)
@@ -481,46 +506,47 @@ export class Portraits {
     const glow = emitsLight(final)
     const line = size*4
     const row = new Uint8Array(line)
-    return {
-      frame:(angle: number) => {
-        const pixels = new Uint8Array(size*line)
-        const previous = r.getRenderTarget()
-        const visible = this.people.map(avatar => avatar.root.visible)
-        const ground = this.shadow.visible
-        const background = this.room.visible
-        const pane = this.room.material.uniforms.pane.value
-        const oldPane = pane.clone()
-        try {
-          for (const avatar of this.people) avatar.root.visible = false
-          this.shadow.visible = false
-          this.room.visible = true
-          pane.set(0,1,1,1)
-          this.scene.add(model.root)
-          model.root.rotation.y = angle
-          camera.position.set(pivot*Math.sin(angle),center,32)
-          if (this.radiance) this.radiance.draw(r,this.scene,camera,size,size,target,glow)
-          else {
-            r.setRenderTarget(target)
-            r.render(this.scene,camera)
-          }
-          r.readRenderTargetPixels(target,0,0,size,size,pixels)
-        } finally {
-          r.setRenderTarget(previous)
-          this.scene.remove(model.root)
-          this.people.forEach((avatar,i) => { avatar.root.visible = visible[i] })
-          this.shadow.visible = ground
-          this.room.visible = background
-          pane.copy(oldPane)
-        }
-        // WebGL reads from the bottom left. GIF rows begin at the top.
-        for (let a=0,b=pixels.length-line; a<b; a+=line,b-=line) {
-          row.set(pixels.subarray(a,a+line))
-          pixels.copyWithin(a,b,b+line)
-          pixels.set(row,b)
-        }
-        return pixels
-      },
-      dispose:() => target.dispose()
+    const pixels = new Uint8Array(size*line)
+    const previous = r.getRenderTarget()
+    const visible = this.people.map(avatar => avatar.root.visible)
+    const ground = this.shadow.visible
+    const background = this.room.visible
+    const pane = this.room.material.uniforms.pane.value
+    const oldPane = pane.clone()
+    try {
+      for (const avatar of this.people) avatar.root.visible = false
+      this.shadow.visible = false
+      this.room.visible = true
+      pane.set(0,1,1,1)
+      this.scene.add(model.root)
+      model.root.rotation.y = 0
+      camera.position.set(0,center,32)
+      if (this.radiance) this.radiance.draw(r,this.scene,camera,size,size,target,glow)
+      else {
+        r.setRenderTarget(target)
+        r.render(this.scene,camera)
+      }
+      r.readRenderTargetPixels(target,0,0,size,size,pixels)
+    } finally {
+      r.setRenderTarget(previous)
+      target.dispose()
+      this.scene.remove(model.root)
+      this.people.forEach((avatar,i) => { avatar.root.visible = visible[i] })
+      this.shadow.visible = ground
+      this.room.visible = background
+      pane.copy(oldPane)
     }
+    // WebGL reads from the bottom left. Canvas rows begin at the top.
+    for (let a=0,b=pixels.length-line; a<b; a+=line,b-=line) {
+      row.set(pixels.subarray(a,a+line))
+      pixels.copyWithin(a,b,b+line)
+      pixels.set(row,b)
+    }
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = size
+    canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer),size,size),0,0)
+    return new Promise<Blob>((resolve,reject) => {
+      canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG export failed')),'image/png')
+    })
   }
 }

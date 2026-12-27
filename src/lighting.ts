@@ -93,7 +93,7 @@ export class Radiance {
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         #else
-          // The offscreen GIF target needs the same exposure and sRGB as the canvas.
+          // The offscreen portrait needs the same exposure and sRGB as the canvas.
           gl_FragColor = sRGBTransferOETF(vec4(ACESFilmicToneMapping(gl_FragColor.rgb),1.));
         #endif
       }`

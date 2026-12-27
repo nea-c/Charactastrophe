@@ -1,6 +1,6 @@
 import type { Room } from 'trystero/mqtt'
 
-export type Mode = 'quick' | 'room' | 'local'
+export type Mode = 'quick' | 'local'
 export interface Link {
   send: (msg: string) => void
   close: () => void
@@ -16,7 +16,42 @@ type Packet = {
   data?: string
 }
 
-const appId = 'face-tug-p2p-3d-v8'
+const appId = 'face-tug-p2p-3d-v9'
+
+export function peerConfig() {
+  // Trystero closes the channel and the peer in succession. Allow the web
+  // browser to finish the channel shutdown before releasing its transport.
+  class GamePeer extends RTCPeerConnection {
+    private stream?: RTCDataChannel
+    private closing = false
+
+    constructor(config?: RTCConfiguration) {
+      super(config)
+      this.addEventListener('datachannel', e => { this.stream = e.channel })
+    }
+
+    override createDataChannel(label: string, options?: RTCDataChannelInit) {
+      this.stream = super.createDataChannel(label,options)
+      return this.stream
+    }
+
+    override close() {
+      const dc = this.stream
+      if (this.closing) return
+      this.closing = true
+      if (dc?.readyState !== 'closing' || this.connectionState !== 'connected') {
+        super.close()
+        return
+      }
+      const fallback = window.setTimeout(() => super.close(),1100)
+      dc.addEventListener('close',() => {
+        window.clearTimeout(fallback)
+        super.close()
+      },{once:true})
+    }
+  }
+  return {appId, rtcPolyfill:GamePeer}
+}
 
 export function connect(mode: Mode, word: string, events: Events): Link {
   const key = word.trim().toLowerCase()
@@ -94,39 +129,8 @@ export function connect(mode: Mode, word: string, events: Events): Link {
     void import('trystero/mqtt').then(({joinRoom,selfId}) => {
       if (closed) return
       id = selfId
-      // Trystero closes the channel and the peer in succession. Allow the web
-      // browser to finish the channel shutdown before releasing its transport.
-      class GamePeer extends RTCPeerConnection {
-        private stream?: RTCDataChannel
-        private closing = false
-
-        constructor(config?: RTCConfiguration) {
-          super(config)
-          this.addEventListener('datachannel', e => { this.stream = e.channel })
-        }
-
-        override createDataChannel(label: string, options?: RTCDataChannelInit) {
-          this.stream = super.createDataChannel(label,options)
-          return this.stream
-        }
-
-        override close() {
-          const dc = this.stream
-          if (this.closing) return
-          this.closing = true
-          if (dc?.readyState !== 'closing' || this.connectionState !== 'connected') {
-            super.close()
-            return
-          }
-          const fallback = window.setTimeout(() => super.close(),1100)
-          dc.addEventListener('close',() => {
-            window.clearTimeout(fallback)
-            super.close()
-          },{once:true})
-        }
-      }
-      const config = {appId, rtcPolyfill:GamePeer}
-      room = joinRoom(config,mode === 'quick' ? 'quick' : 'word-'+key)
+      const config = peerConfig()
+      room = joinRoom(config,'quick')
       const [send,listen] = room.makeAction<Packet>('game')
       post = (msg,to) => {
         void send(msg,to).catch(() => {

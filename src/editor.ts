@@ -8,7 +8,7 @@ import { Picker, paintMarkup } from './paint'
 import { sound } from './sound'
 import { BREAK_COUNT, canBreak, type Match, type Side } from './match'
 import type { Battle } from './battle'
-import type { Portraits } from './face3d'
+import type { CameraPose, Portraits } from './face3d'
 
 export const by = <T extends HTMLElement = HTMLElement>(selector: string) =>
   document.querySelector<T>(selector)!
@@ -56,6 +56,13 @@ function choice(key: Choice, pictures: string[]) {
   </div>`
 }
 
+export interface Panel {
+  category: number
+  page: number
+  active?: Key
+  camera: CameraPose
+}
+
 export class Editor {
   private current: Figure = {...DEFAULT}
   private battle?: Battle
@@ -75,6 +82,7 @@ export class Editor {
   private lastEdit: Key | null = null
   private activityTimer = 0
   private category = 0
+  private page = 0
   private pages: HTMLElement[] = []
   private sections: HTMLElement[] = []
   private items: HTMLElement[] = []
@@ -171,7 +179,7 @@ export class Editor {
     if (this.mine) this.battle?.move(null)
   }
 
-  begin(battle: Battle) {
+  begin(battle?: Battle) {
     this.end()
     this.sections.forEach((el,i) => {
       el.querySelector('span')!.textContent = sectionName(groups[i].name)
@@ -241,6 +249,7 @@ export class Editor {
       settings.innerHTML = `${head}<div class="rows">${items.map(slider).join('')}</div>`
     }
     this.category = category
+    this.page = page
     this.pages = all('.subs button')
     this.pages.forEach((el,i) => el.onclick = () => this.open(category,i))
     this.indicate(this.lastEdit)
@@ -304,7 +313,7 @@ export class Editor {
   update(match: Match, side: Side) {
     this.match = match
     this.side = side
-    this.time(this.battle!.elapsed())
+    if (this.battle) this.time(this.battle.elapsed())
     const rivalBreaks = match.breaks[1-side]
     if (rivalBreaks.length>this.rivalUses) {
       const key = rivalBreaks[rivalBreaks.length-1]
@@ -327,6 +336,19 @@ export class Editor {
     this.rival = rival
     this.current = match.figure
     this.refresh()
+  }
+
+  panel(): Panel {
+    return {category:this.category,page:this.page,active:this.active,camera:this.scene.pose()}
+  }
+
+  follow(panel: Panel) {
+    if (this.battle) return
+    const {category,page,active,camera} = panel
+    if (this.category!==category || this.page!==page) this.open(category,page)
+    this.active = active
+    this.camera = camera.mode
+    this.scene.follow(camera)
   }
 
   private refresh() {

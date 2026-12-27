@@ -3,7 +3,8 @@ import { pack, palette, rgb } from './palette'
 
 export const MATCH_MS = 180_000
 export const READY_MS = 3000
-export const BREAK_COUNT = 3
+// Each of the five shaping tabs has one use per player.
+export const BREAK_COUNT = new Set(shapePage.values()).size
 export const PHOTO_MS = 60_000
 export const PHOTO_COUNT = MATCH_MS / PHOTO_MS
 export type Side = 0 | 1

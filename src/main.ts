@@ -1,5 +1,7 @@
 import './style.css'
 import { Battle } from './battle'
+import { Club } from './club'
+import { spectatorMode } from './room-ui'
 import { Editor, by, all } from './editor'
 import { Portraits } from './face3d'
 import { setupGuide } from './guide'
@@ -9,7 +11,7 @@ import { sound } from './sound'
 import type { Mode } from './network'
 import { applyLanguage, initialLanguage, localized, t, type Language, type Message } from './i18n'
 import { decodeResult, encodeResult } from './result'
-import { setupPost } from './post'
+import { preparePost } from './post'
 
 const pose: Figure = {
   ...DEFAULT, hair:5, hairColor:0x512e1c, beard:3, beardColor:0x512e1c, shirt:0x294b55, shirtMetal:58, skin:0x935836,
@@ -28,9 +30,9 @@ const countdown = by('#countdown')
 const canvas = by<HTMLCanvasElement>('#portraits')
 let scene: Portraits
 let editor: Editor
-let posting: ReturnType<typeof setupPost>
 let difficulty: Difficulty = 'normal'
 let battle: Battle | undefined
+let club: Club | undefined
 let lastSecond = -10
 let invited = ''
 let screen = 'lobby'
@@ -60,7 +62,7 @@ function languageMenu() {
   by('#app').hidden = false
 }
 
-const stages = {lobby:'.lobby-art',guide:'.guide-art',game:'.pair',result:'.trio'}
+const stages = {lobby:'.lobby-art',club:'.lobby-art',guide:'.guide-art',game:'.pair',result:'.trio'}
 
 function updateAddress(code?: string) {
   const url = new URL(location.href)
@@ -71,9 +73,10 @@ function updateAddress(code?: string) {
 
 function show(next: keyof typeof stages) {
   if (screen==='result' && next!=='result') {
-    posting.reset()
+    by('#btn-post').onclick = null
     updateAddress()
   }
+  if (next!=='game') spectatorMode(false)
   screen = next
   for (const id of Object.keys(stages)) by('#'+id).hidden = id !== next
   by(stages[next]).prepend(canvas)
@@ -81,6 +84,8 @@ function show(next: keyof typeof stages) {
 
 function lobby(message: Message | null = null) {
   sound.cancelStart()
+  club?.close()
+  club = undefined
   battle?.close()
   battle = undefined
   editor.end()
@@ -119,7 +124,7 @@ function draw(match: Match, side: Side) {
   scene.change(match.figure,match.goal[side])
 }
 
-function result(match: Match, side: Side, shared = false) {
+function result(match: Match, side: Side, shared = false, names?: string[]) {
   editor.end()
   const me = match.goal[side], them = match.goal[1-side]
   const first = winner(match)
@@ -127,11 +132,17 @@ function result(match: Match, side: Side, shared = false) {
   const verdict = t(first===null ? 'draw' : first===side ? 'win' : 'loss')
   const code = encodeResult(match,side)
   updateAddress(code)
-  posting.set(match.figure,code,verdict)
-  by('#verdict').textContent = verdict
-  by('.result-labels [data-text="myTarget"]').textContent = t(shared ? 'creatorTarget' : 'myTarget')
-  rematch.hidden = rematch.disabled = shared
-  by('#btn-back-lobby').className = shared ? 'play' : 'match'
+  const spectator = !!names
+  by('#btn-post').hidden = spectator
+  if (!spectator) preparePost(scene,{...match.figure},code,verdict)
+  by('#verdict').textContent = names && first!==null ?
+    localized(names[first]+'の勝利',names[first]+' wins') : verdict
+  const goal = (who: Side) => names![who]+localized('の目標',' Target')
+  by('.result-labels [data-text="myTarget"]').textContent = names ? goal(side) : t(shared ? 'creatorTarget' : 'myTarget')
+  by('.result-labels [data-text="theirTarget"]').textContent = names ? goal(side===0 ? 1 : 0) : t('theirTarget')
+  rematch.hidden = rematch.disabled = shared || spectator
+  by('#btn-back-lobby').className = rematch.hidden ? 'play' : 'match'
+  by('#btn-back-lobby').textContent = t(club ? 'backRoom' : 'menu')
   rematch.textContent = t('rematch')
   show('result')
   const frames = [...match.snapshots,match.figure]
@@ -161,8 +172,8 @@ function result(match: Match, side: Side, shared = false) {
   by('#moments').replaceChildren(...buttons)
 }
 
-function start(mode: Mode | 'cpu') {
-  if (!scene || battle) return
+function start(mode: Mode | 'room' | 'cpu') {
+  if (!scene || battle || club) return
   if (screen==='guide') lobby()
   const code = word.value.trim().slice(0,24)
   if (!code && (mode==='room' || mode==='local')) {
@@ -175,7 +186,7 @@ function start(mode: Mode | 'cpu') {
   by('#waiting').hidden = false
   waitLabel.classList.toggle('searching',mode!=='cpu')
   waitLabel.textContent = t(mode==='local' ? 'waitingLocal' : 'searching')
-  by('#invite').hidden = mode !== 'room' && mode !== 'local'
+  by('#invite').hidden = mode!=='local'
   by('#word').textContent = t('roomCode')+localized('　','  ')+code
   by('#opponent').textContent = mode==='cpu' ? localized('CPU　','CPU · ')+t(difficulty) :
     t(mode==='local' ? 'localMatch' : 'onlineMatch')
@@ -185,26 +196,41 @@ function start(mode: Mode | 'cpu') {
   if (mode==='local') url.searchParams.set('mode','local')
   else url.searchParams.delete('mode')
   invited = url.toString()
+  if (mode==='room') {
+    enterClub(code)
+    return
+  }
+  makeBattle(mode).open(mode,code)
+}
+
+function makeBattle(mode: Mode | 'room' | 'cpu') {
   battle = new Battle({
     connected() {
       setNotice(null)
-      waitLabel.classList.remove('searching')
-      waitLabel.textContent = t('connected')
+      if (mode!=='room') {
+        waitLabel.classList.remove('searching')
+        waitLabel.textContent = t('connected')
+      }
       if (mode!=='cpu') sound.ready()
     },
     observe: target => scene.observe(target),
     start(match,side) {
       leave.hidden = leave.disabled = mode!=='cpu'
       by('#moments').replaceChildren()
+      spectatorMode(false)
       show('game')
       sound.cancelStart()
       lastSecond = -10
       editor.begin(battle!)
       scene.show(match.figure,match.goal[side])
+      club?.start(match)
     },
     update:draw,
     time,
-    finish:result,
+    finish(match,side) {
+      club?.finish()
+      result(match,side)
+    },
     again() {
       if (!rematch.disabled) rematch.textContent = t('accept')
     },
@@ -217,11 +243,69 @@ function start(mode: Mode | 'cpu') {
       }
     }
   },mode==='cpu' ? difficulty : undefined)
-  battle.open(mode,code)
+  return battle
+}
+
+function enterClub(code: string) {
+  show('club')
+  club = new Club(code,editor,{
+    pair(host,name,send) {
+      by('#opponent').textContent = name
+      const player = makeBattle('room')
+      player.joinTable(host,send)
+      return player
+    },
+    back(interrupted) {
+      battle = undefined
+      sound.cancelStart()
+      if (interrupted && screen==='result') {
+        rematch.disabled = true
+        rematch.textContent = t('departed')
+        return
+      }
+      editor.end()
+      by('#moments').replaceChildren()
+      show('club')
+      if (interrupted) by('#club-status').textContent = t('lost')
+    },
+    watch({match,elapsed,panel},side,fresh,names) {
+      if (!panel) {
+        result(match,side,false,names)
+        return
+      }
+      if (fresh || screen!=='game') {
+        sound.cancelStart()
+        lastSecond = -10
+        show('game')
+        spectatorMode(true)
+        editor.begin()
+        scene.show(match.figure,match.goal[side])
+      }
+      by('#opponent').textContent = t('watching')+'　'+names[side]
+      editor.follow(panel)
+      draw(match,side)
+      time(elapsed)
+    },
+    failed:lobby
+  })
+}
+
+async function copyInvite(button: HTMLElement, fallback: HTMLElement) {
+  window.clearTimeout(copyTimer)
+  try {
+    await navigator.clipboard.writeText(invited)
+    button.textContent = t('copied')
+    copyTimer = window.setTimeout(() => { button.textContent = t('copy') },1700)
+  } catch {
+    fallback.textContent = invited
+    const range = document.createRange()
+    range.selectNodeContents(fallback)
+    window.getSelection()?.removeAllRanges()
+    window.getSelection()?.addRange(range)
+  }
 }
 
 function controls() {
-  posting = setupPost(scene)
   setupGuide(scene,pose,open => open ? show('guide') : lobby())
   document.addEventListener('click',e => {
     const button = (e.target as Element).closest('button')
@@ -245,22 +329,12 @@ function controls() {
   leave.onclick = () => {
     if (!leave.disabled && screen==='game') lobby()
   }
-  for (const id of ['#btn-back-lobby','#cancel']) by(id).onclick = () => lobby()
-  by('#copy').onclick = async () => {
-    window.clearTimeout(copyTimer)
-    try {
-      await navigator.clipboard.writeText(invited)
-      by('#copy').textContent = t('copied')
-      copyTimer = window.setTimeout(() => { by('#copy').textContent = t('copy') },1700)
-    } catch {
-      if (!waitLabel.classList.contains('searching')) return
-      notice.textContent = invited
-      const range = document.createRange()
-      range.selectNodeContents(notice)
-      window.getSelection()?.removeAllRanges()
-      window.getSelection()?.addRange(range)
-    }
-  }
+  by('#btn-back-lobby').onclick = () => club ? club.back() : lobby()
+  by('#cancel').onclick = () => lobby()
+  by('#club-exit').onclick = () => lobby()
+  by('#watch-back').onclick = () => club?.back()
+  by('#copy').onclick = () => copyInvite(by('#copy'),notice)
+  by('#club-copy').onclick = () => copyInvite(by('#club-copy'),by('#club-status'))
   by('#volume-toggle').onclick = () => {
     sound.muted = !sound.muted
     updateSoundLabel()

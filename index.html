@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#171915">
+    <link rel="icon" type="image/svg+xml" sizes="any" href="./favicon.svg">
     <title>キャラクリバトル</title>
   </head>
   <body>
@@ -99,7 +100,7 @@
               <form class="room" id="room-form" novalidate>
                 <label for="room-input" data-text="roomCode">合言葉</label>
                 <input id="room-input" aria-label="合言葉" data-aria="roomCode" placeholder="合言葉" maxlength="24" autocomplete="off" required>
-                <button id="btn-room" type="submit" disabled data-text="join">対戦</button>
+                <button id="btn-room" type="submit" disabled data-text="join">入室</button>
               </form>
             </div>
             <div id="waiting" hidden>
@@ -115,6 +116,41 @@
         </div>
         <div class="lobby-art">
           <canvas id="portraits" aria-label="キャラクターの3D表示" data-aria="model"></canvas>
+        </div>
+      </section>
+
+      <section id="club" hidden aria-labelledby="club-title">
+        <img class="club-hall" src="./models/hall.webp" alt="" draggable="false">
+        <div class="room-panel ink">
+          <header class="room-heading">
+            <svg class="mon" aria-hidden="true"><use href="#crest"/></svg>
+            <h2 id="club-title" data-text="customRoom">カスタムルーム</h2>
+            <div class="room-code">
+              <span data-text="roomCode">合言葉</span><b id="club-code"></b>
+            </div>
+            <button class="match" id="club-copy" data-text="copy">招待URLをコピー</button>
+            <button id="club-exit"><svg class="icon" aria-hidden="true"><use href="#exit"/></svg><span data-text="leave">退出</span></button>
+          </header>
+          <div class="club-body">
+            <div class="tables-panel">
+              <h3>
+                <span data-text="tables">対戦台</span>
+                <span id="club-status" role="status" aria-live="polite"></span>
+              </h3>
+              <ol id="tables"></ol>
+            </div>
+            <aside class="club-members">
+              <h3><span data-text="members">メンバー</span><b id="club-count"></b></h3>
+              <ol id="members"></ol>
+            </aside>
+          </div>
+          <div id="club-ready" role="status" hidden>
+            <div class="found-banner">
+              <svg aria-hidden="true"><use href="#flourish"/></svg>
+              <span data-text="connected">対戦相手が見つかりました</span>
+              <svg aria-hidden="true"><use href="#flourish"/></svg>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -235,8 +271,16 @@
           <nav class="views" aria-label="限界突破と視点" data-aria="views">
             <button id="break-limit" disabled aria-label="限界突破" data-aria="limit">
               <svg class="mon" aria-hidden="true"><use href="#crest"/></svg>
-              <span data-text="limit">限界突破</span><b><small data-text="stock">残</small><i id="breaks-left">3</i></b>
+              <span data-text="limit">限界突破</span><b><small data-text="stock">残</small><i id="breaks-left">5</i></b>
             </button>
+            <div id="watch-bar" hidden>
+              <b id="watch-title"></b>
+              <div role="group" data-aria="perspective" aria-label="観戦視点">
+                <button data-watch-side="0"></button>
+                <button data-watch-side="1"></button>
+              </div>
+              <button id="watch-back" class="match" data-text="backRoom">ルームに戻る</button>
+            </div>
             <button data-view="full"><svg class="icon" aria-hidden="true"><use href="#full"/></svg><span data-text="full">全身</span></button>
             <button data-view="upper" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#body"/></svg><span data-text="upper">上半身</span></button>
             <button data-view="legs"><svg class="icon" aria-hidden="true"><use href="#legs"/></svg><span data-text="legs">脚</span></button>
@@ -267,33 +311,13 @@
             <div id="moments" role="group" aria-labelledby="history-title"></div>
           </div>
           <div class="result-actions">
-            <button class="match" id="btn-post" aria-haspopup="dialog" data-text="post">Xにポスト</button>
+            <button class="match" id="btn-post" aria-describedby="post-hint">
+              <span data-text="post">Xにポスト</span><small id="post-hint" hidden></small>
+            </button>
             <button class="play" id="btn-rematch" data-text="rematch">再戦</button>
             <button class="match" id="btn-back-lobby" data-text="menu">対戦メニュー</button>
           </div>
         </footer>
-        <dialog id="post-sheet" class="ink" aria-labelledby="post-title">
-          <header>
-            <h3 id="post-title" data-text="post">Xにポスト</h3>
-            <button class="match" id="post-close" data-text="postClose" autofocus>閉じる</button>
-          </header>
-          <div class="post-body">
-            <div class="post-picture">
-              <img hidden id="post-preview" alt="完成した顔の回転GIF">
-              <span id="post-status" role="status"></span>
-            </div>
-            <div class="post-details">
-              <p id="post-text"></p>
-              <a id="post-url" target="_blank" rel="noopener noreferrer"></a>
-              <div class="post-actions">
-                <button id="post-share" hidden class="play" data-text="postShare"></button>
-                <span id="share-hint" hidden data-text="shareHint"></span>
-                <button id="post-web" class="match" disabled data-text="postWeb"></button>
-                <span id="attach-hint" data-text="attachHint"></span>
-              </div>
-            </div>
-          </div>
-        </dialog>
       </section>
     </main>
     <script type="module" src="./src/main.ts"></script>
