@@ -46,6 +46,23 @@ const normalFrame = () => ({
   height:24.32, width:8.54, crown:3.86, legs:12.82, hips:5.2, head:1, face:2.7
 })
 
+// Paint, glow and other material changes leave the vertex buffer intact.
+// Reuse its measured extent even when another part of the body is sculpted.
+const extents = new WeakMap<T.BufferAttribute,{version:number,top:number,diameter:number}>()
+function extent(pos: T.BufferAttribute) {
+  const saved = extents.get(pos)
+  if (saved?.version===pos.version) return saved
+  const v = pos.array
+  let top = -Infinity, r2 = 0
+  for (let i=0;i<v.length;i+=3) {
+    top = Math.max(top,v[i+1])
+    r2 = Math.max(r2,v[i]*v[i]+v[i+2]*v[i+2])
+  }
+  const result = {version:pos.version,top,diameter:2*Math.sqrt(r2)}
+  extents.set(pos,result)
+  return result
+}
+
 // Fit unusually large sculpts as one group. All panes still share exactly
 // the same units per pixel. Archived frames also share a single camera.
 function includeFigure(bounds: ReturnType<typeof normalFrame>, person: Character) {
@@ -55,21 +72,16 @@ function includeFigure(bounds: ReturnType<typeof normalFrame>, person: Character
   let top = floor
   for (const obj of person.root.children) {
     if (!obj.visible || !(obj instanceof T.Mesh)) continue
-    const v = obj.geometry.attributes.position.array
-    let y = -Infinity, r2 = 0
-    for (let i=0;i<v.length;i+=3) {
-      y = Math.max(y,v[i+1])
-      r2 = Math.max(r2,v[i]*v[i]+v[i+2]*v[i+2])
-    }
-    const width = 2*Math.sqrt(r2)+.58
-    y = y*scale+offset
+    const size = extent(obj.geometry.attributes.position)
+    const width = size.diameter+.58
+    const y = (size.top+obj.position.y)*scale+offset
     top = Math.max(top,y)
     bounds.width = Math.max(bounds.width,width)
     if (obj.name==='Trousers') {
       bounds.legs = Math.max(bounds.legs,y-floor+1.12)
       bounds.hips = Math.max(bounds.hips,width)
     }
-    if (obj.name==='Skin') bounds.face = Math.max(bounds.face,2*Math.sqrt(r2)-.42)
+    if (obj.name==='Skin') bounds.face = Math.max(bounds.face,size.diameter-.42)
   }
   bounds.height = Math.max(bounds.height,top-floor+1.15)
   bounds.crown = Math.max(bounds.crown,top-collarLine(p)+.38)
@@ -85,6 +97,7 @@ export interface CameraPose {
 }
 
 export class Portraits {
+  onGesture?: () => void
   private renderer: T.WebGLRenderer
   private scene = new T.Scene()
   private camera = new T.PerspectiveCamera(25,1,.1,95)
@@ -102,10 +115,14 @@ export class Portraits {
   private focus?: Choice
   private mode: CameraView = 'upper'
   private count = 1
+  private pending?: { current: Figure, target?: Figure }
   private dirty = 3
   private frame = 0
   private width = 0
   private height = 0
+  private cssWidth = 0
+  private cssHeight = 0
+  private shadowView?: { avatar: Character, pose: Figure, rotation: number }
   private fingers = new Map<number, {x:number,y:number}>()
   private observer: ResizeObserver
 
@@ -133,9 +150,15 @@ export class Portraits {
     this.people.forEach(person => person.reflect(this.scene.environment!))
     this.photoTarget.texture.colorSpace = T.SRGBColorSpace
     if (this.renderer.extensions.has('EXT_color_buffer_float')) this.radiance = new Radiance()
-    this.observer = new ResizeObserver(() => this.draw())
+    this.observer = new ResizeObserver(() => {
+      this.cssWidth = 0
+      this.draw()
+    })
     this.observer.observe(canvas)
-    canvas.addEventListener('webglcontextrestored', () => this.draw())
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.shadowView = undefined
+      this.draw()
+    })
     this.gestures()
   }
 
@@ -168,6 +191,7 @@ export class Portraits {
         this.pan += (e.clientY-last.y)/el.clientHeight/this.zoom
         this.keepInView()
         this.draw()
+        this.onGesture?.()
       }
     })
     el.addEventListener('wheel',e => {
@@ -190,6 +214,7 @@ export class Portraits {
     this.pan += anchor*(1/previous-1/this.zoom)
     this.keepInView()
     this.draw()
+    this.onGesture?.()
   }
 
   private third() {
@@ -203,6 +228,8 @@ export class Portraits {
   }
 
   show(current: Figure, target?: Figure) {
+    this.pending = undefined
+    this.cssWidth = 0
     this.count = target ? 2 : 1
     this.people[0].apply(current)
     this.referenceBounds = normalFrame()
@@ -216,6 +243,8 @@ export class Portraits {
   }
 
   compare(mine: Figure, final: Figure, theirs: Figure, earlier: Figure[] = []) {
+    this.pending = undefined
+    this.cssWidth = 0
     const size = 192
     this.count = 1
     this.mode = 'upper'
@@ -246,6 +275,13 @@ export class Portraits {
   }
 
   change(p: Figure, target?: Figure) {
+    // Resolve every input in the match immediately. Only sculpt the last
+    // visible state when several local and remote edits share one paint.
+    this.pending = {current:p,target}
+    this.draw(0)
+  }
+
+  private sculpt(p: Figure, target?: Figure) {
     let dirty = 0
     if (keys.some(k => this.people[0].state[k]!==p[k])) {
       this.people[0].apply(p)
@@ -261,8 +297,19 @@ export class Portraits {
     const before = this.bounds, next = {...this.referenceBounds}
     includeFigure(next,this.people[0])
     this.bounds = next
-    const changed = (Object.keys(next) as (keyof typeof next)[]).some(k => next[k]!==before[k])
-    this.draw(changed ? 3 : dirty)
+    // Only redraw the other pane if the active lens also needs to move.
+    // A taller hairstyle affects an upper-body crop, for example, but
+    // doesn't change the scale of a legs-only view.
+    this.dirty |= this.lensChanged(before,next) ? 3 : dirty
+  }
+
+  private lensChanged(before: ReturnType<typeof normalFrame>, next: ReturnType<typeof normalFrame>) {
+    switch (this.mode) {
+      case 'full': return before.height!==next.height || before.width!==next.width
+      case 'legs': return before.legs!==next.legs || before.hips!==next.hips
+      case 'upper': return before.crown!==next.crown || before.width!==next.width
+      default: return before.head!==next.head || (!this.focus && before.face!==next.face)
+    }
   }
 
   view(mode: CameraView, rotation = mode==='profile' ? Math.PI/2 : 0, focus?: Choice) {
@@ -296,9 +343,18 @@ export class Portraits {
     if (this.frame) return
     this.frame = requestAnimationFrame(() => {
       this.frame = 0
-      const density = Math.min(2,devicePixelRatio,2048/this.canvas.clientWidth)
-      const w = Math.round(this.canvas.clientWidth*density)
-      const h = Math.round(this.canvas.clientHeight*density)
+      if (this.pending) {
+        this.sculpt(this.pending.current,this.pending.target)
+        this.pending = undefined
+      }
+      if (!this.dirty) return
+      if (!this.cssWidth) {
+        this.cssWidth = this.canvas.clientWidth
+        this.cssHeight = this.canvas.clientHeight
+      }
+      const density = Math.min(2,devicePixelRatio,2048/this.cssWidth)
+      const w = Math.round(this.cssWidth*density)
+      const h = Math.round(this.cssHeight*density)
       if (!w || !h) return
       if (w !== this.width || h !== this.height) {
         this.width = w
@@ -328,7 +384,7 @@ export class Portraits {
   // lens, the reference and edited character always zoom out together.
   private comparisonCamera(p: Figure, w: number, h: number) {
     const aspect = Math.floor(this.width/this.count)/h
-    const pad = Math.min(.125,(this.count===2 ? 61 : 44)/this.canvas.clientHeight)
+    const pad = Math.min(.125,(this.count===2 ? 61 : 44)/this.cssHeight)
     const face = this.mode==='face' || this.mode==='profile'
     const size = this.bounds
     let span: number, center: number
@@ -404,8 +460,16 @@ export class Portraits {
     this.room.material.uniforms.pane.value.set(index,this.count,blur,aspect*this.count)
     this.renderer.setViewport(x,0,w,h)
     this.renderer.setScissor(x,0,w,h)
+    // There is one light-space shadow map shared by the panes. A new
+    // material or camera zoom leaves it valid for the same model and pose.
+    const last = this.shadowView
+    const shadow = this.renderer.shadowMap
+    shadow.autoUpdate = !last || last.avatar!==avatar || last.rotation!==this.rotation ||
+      p.hair!==last.pose.hair || p.beard!==last.pose.beard || shapeKeys.some(k => p[k]!==last.pose[k])
     if (emitsLight(p) && this.radiance) this.radiance.draw(this.renderer,this.scene,camera,w,h)
     else this.renderer.render(this.scene,camera)
+    shadow.autoUpdate = true
+    this.shadowView = {avatar,pose:p,rotation:this.rotation}
   }
 
   // The bot sees only these independent, low-resolution camera views. Neither
@@ -479,6 +543,7 @@ export class Portraits {
   private portraitModel?: Character
 
   portrait(final: Figure, size = 768) {
+    this.shadowView = undefined
     const model = this.portraitModel ??= this.make()
     model.reflect(this.scene.environment!)
     model.apply(final)
@@ -492,7 +557,7 @@ export class Portraits {
       if (!part.visible || !(part instanceof T.Mesh)) continue
       const v = part.geometry.attributes.position.array
       for (let i=0; i<v.length; i+=3) {
-        const y = v[i+1]*model.root.scale.y+model.root.position.y-eye
+        const y = (v[i+1]+part.position.y)*model.root.scale.y+model.root.position.y-eye
         if (y<-.65*scale) continue
         top = Math.max(top,y+.16*scale)
         radius = Math.max(radius,Math.hypot(v[i],v[i+2]-pivot)+.12*scale)

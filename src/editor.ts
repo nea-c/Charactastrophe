@@ -64,6 +64,7 @@ export interface Panel {
 }
 
 export class Editor {
+  onChange?: () => void
   private current: Figure = {...DEFAULT}
   private battle?: Battle
   private match?: Match
@@ -86,11 +87,13 @@ export class Editor {
   private pages: HTMLElement[] = []
   private sections: HTMLElement[] = []
   private items: HTMLElement[] = []
+  private patches: HTMLElement[] = []
   private picker?: Picker
   private camera: CameraView = 'upper'
   private active?: Key
 
   constructor(private scene: Portraits, private pictures: Record<Choice,string[]>) {
+    scene.onGesture = () => this.onChange?.()
     by('.parts').innerHTML = groups.map(({icon},i) =>
       `<button data-category="${i}"><svg class="icon" aria-hidden="true"><use href="#${icon}"/></svg><span></span></button>`
     ).join('')
@@ -110,6 +113,7 @@ export class Editor {
       if (key && key!==this.active && shapePage.has(key)) {
         this.active = key
         this.refresh()
+        this.onChange?.()
       }
     }
     settings.addEventListener('focusin',select)
@@ -208,12 +212,17 @@ export class Editor {
     this.indicate(null)
   }
 
-  private view(view: CameraView, focus?: Choice) {
+  private markView(view: CameraView) {
     this.camera = view
     for (const el of all('[data-view]')) {
       el.setAttribute('aria-pressed',String(el.dataset.view===view))
     }
+  }
+
+  private view(view: CameraView, focus?: Choice) {
+    this.markView(view)
     this.scene.view(view,undefined,focus)
+    this.onChange?.()
   }
 
   private open(category: number, page: number) {
@@ -255,6 +264,7 @@ export class Editor {
     this.indicate(this.lastEdit)
     settings.scrollTop = 0
     this.items = all('[data-key]')
+    this.patches = all('[data-patch]')
     const focus = isChoice(kind) ? kind : paint==='hairColor' ? 'hair' : paint==='beardColor' ? 'beard' : undefined
     this.view(selected.view,focus)
     this.refresh()
@@ -326,6 +336,7 @@ export class Editor {
     this.rival = rival
     this.current = match.figure
     this.refresh()
+    this.onChange?.()
   }
 
   panel(): Panel {
@@ -336,14 +347,17 @@ export class Editor {
     if (this.battle) return
     const {category,page,active,camera} = panel
     if (this.category!==category || this.page!==page) this.open(category,page)
-    this.active = active
-    this.camera = camera.mode
+    if (this.active!==active) {
+      this.active = active
+      this.refresh()
+    }
+    if (this.camera!==camera.mode) this.markView(camera.mode)
     this.scene.follow(camera)
   }
 
   private refresh() {
     this.showSkill()
-    for (const patch of all('[data-patch]')) {
+    for (const patch of this.patches) {
       const k = patch.dataset.patch as Key
       patch.style.backgroundColor = hex(this.current[k])
     }
@@ -360,9 +374,14 @@ export class Editor {
       const rivalBreak = this.match?.breaks[1-this.side].includes(key)
       const mark = ownBreak ? t(rivalBreak ? 'bothBreak' : 'ownBreak') : rivalBreak ? t('theirBreak') : ''
       row.classList.toggle('rival-opened',!!rivalBreak && !ownBreak)
-      row.querySelector('.flag')!.textContent = remote ? t(local ? 'clash' : 'rival') : mark
+      const flag = row.querySelector('.flag')!
+      const status = remote ? t(local ? 'clash' : 'rival') : mark
+      if (flag.textContent!==status) flag.textContent = status
       if (isChoice(key)) {
-        row.querySelector('.value')!.textContent = choiceName(key,value)
+        const text = row.querySelector('.value')!
+        const name = choiceName(key,value)
+        if (text.textContent===name) continue
+        text.textContent = name
         row.querySelectorAll<HTMLButtonElement>('[data-option]').forEach(el => {
           el.setAttribute('aria-pressed',String(Number(el.dataset.option)===value))
         })
@@ -377,13 +396,16 @@ export class Editor {
           by('#settings').style.setProperty('--opposing',pct+'%')
         }
         const input = row.querySelector('input')!
+        const number = row.querySelector('b')!
+        const rangeChanged = input.min!==String(low) || input.max!==String(high)
         if (input.min!==String(low)) input.min = String(low)
         if (input.max!==String(high)) input.max = String(high)
+        if (input.value!==String(value)) input.value = String(value)
+        if (!rangeChanged && number.textContent===String(value)) continue
         row.classList.toggle('extended',wide)
         row.classList.toggle('extreme',value<0 || value>100)
         row.classList.toggle('negative',value<0)
-        input.value = String(value)
-        row.querySelector('b')!.textContent = String(value)
+        number.textContent = String(value)
         row.style.setProperty('--pct',(value-low)*100/(high-low)+'%')
         if (wide) {
           row.style.setProperty('--lo',-low*100/(high-low)+'%')

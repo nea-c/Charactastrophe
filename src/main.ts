@@ -319,7 +319,7 @@ function enterClub(code: string, identity: Identity) {
       show('club')
       if (interrupted) by('#club-status').textContent = t('lost')
     },
-    watch({match,elapsed,panel},side,fresh,names) {
+    watch({match,elapsed,panel,updated},side,fresh,names) {
       if (!panel) {
         result({match,side,winningSide:winner(match)},false,names)
         return
@@ -331,10 +331,10 @@ function enterClub(code: string, identity: Identity) {
         spectatorMode(true)
         editor.begin()
         scene.show(match.figure,match.goal[side])
+        namedText(by('#opponent'),names[side],'',t('watching')+localized('　',' · '))
       }
-      namedText(by('#opponent'),names[side],'',t('watching')+localized('　',' · '))
       editor.follow(panel)
-      draw(match,side)
+      if (updated) draw(match,side)
       time(elapsed)
     },
     failed:lobby
@@ -411,8 +411,13 @@ async function boot() {
   window.addEventListener('keydown',() => sound.unlock())
   const params = new URL(location.href).searchParams
   word.value = params.get('room')?.trim().slice(0,24) || String(1000+Math.floor(Math.random()*9000))
-  scene = await Portraits.create(canvas)
-  const pictures = scene.thumbnails()
+  // The 40 neutral previews are identical on every device. Load them
+  // alongside the model instead of rendering and encoding them at startup.
+  const [portraits,previews] = await Promise.all([
+    Portraits.create(canvas), import('./thumbnails.json').catch(() => null)
+  ])
+  scene = portraits
+  const pictures = previews?.default ?? scene.thumbnails()
   editor = new Editor(scene,pictures)
   scene.show(pose)
   scene.view('face',-.36)

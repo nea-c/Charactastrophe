@@ -189,7 +189,13 @@ function path(out: T.Vector3, style: number, s: Strand, t: number) {
   return out.set(u,v,w)
 }
 
-type Layout = { roots: Strand[], steps: number, offset: Float32Array, index: Uint32Array }
+interface Layout {
+  roots: Strand[]
+  anchors: number[]
+  steps: number
+  offset: Float32Array
+  index: Uint32Array
+}
 
 function arrange(style: number, source: Strand[]): Layout {
   const steps = divisions[style]
@@ -198,7 +204,9 @@ function arrange(style: number, source: Strand[]): Layout {
   const index = new Uint32Array(roots.length*steps*6)
   let p=0, q=0, v=0
   const curve = new T.Vector3()
+  const anchors = new Set<number>()
   for (const s of roots) {
+    anchors.add(s.a).add(s.b).add(s.c)
     for (let i=0; i<=steps; i++) {
       path(curve,style,s,i/steps)
       offset[p++] = curve.x
@@ -215,13 +223,16 @@ function arrange(style: number, source: Strand[]): Layout {
       v+=2
     }
   }
-  return {roots,steps,offset,index}
+  return {roots,anchors:[...anchors],steps,offset,index}
 }
 
 export class Whiskers {
   private mesh: T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>
   private seen = -1
   private type = -1
+  private lastScale = 0
+  private lastVertical = 0
+  private attached = new Float32Array()
   readonly material = new T.MeshStandardMaterial({
     vertexColors:true, roughness:.78, side:T.DoubleSide
   })
@@ -246,13 +257,16 @@ export class Whiskers {
     }
   }
 
-  update(style: number, scale: number, vertical: number) {
+  update(style: number, scale: number, vertical: number, lift: number) {
     this.mesh.visible = style!==0
     if (!style) return
+    this.mesh.position.y = lift
     const pos = this.skin.getAttribute('position') as T.BufferAttribute
     if (this.type===style && pos.version===this.seen) return
-    const {roots,steps,offset,index} = this.layout(style)
-    if (this.type!==style) {
+    const {roots,anchors,steps,offset,index} = this.layout(style)
+    const fresh = this.type!==style
+    if (fresh) {
+      this.attached = new Float32Array(anchors.length*6)
       this.mesh.geometry.dispose()
       const geom = this.mesh.geometry = new T.BufferGeometry()
       const size = roots.length*(steps+1)*6
@@ -264,7 +278,23 @@ export class Whiskers {
     this.type = style
     this.seen = pos.version
     const n = this.skin.attributes.normal
+    // Eyes and brows share the same skin buffer as the jaw. Only rebuild
+    // the beard when its attachment triangles or the head scale changed.
+    let moved = fresh || scale!==this.lastScale || vertical!==this.lastVertical
+    this.lastScale = scale
+    this.lastVertical = vertical
+    let at = 0
+    for (const vertex of anchors) {
+      for (let i=vertex*3;i<vertex*3+3;i++) {
+        const point = pos.array[i], normal = n.array[i]
+        if (this.attached[at]!==point || this.attached[at+1]!==normal) moved = true
+        this.attached[at++] = point
+        this.attached[at++] = normal
+      }
+    }
+    if (!moved) return
     const {position,normal,color} = this.mesh.geometry.attributes
+    const points = position.array, normals = normal.array
     let idx=0, j=0
     for (const s of roots) {
       const {a,b,c,u,v,w} = s
@@ -284,18 +314,23 @@ export class Whiskers {
         const ax = size*(.26+.74*nz)
         const ay = size*(s.dx*.56+s.wave*.25)
         const az = -size*nx
-        position.setXYZ(idx,cx-ax,cy-ay,cz-az)
-        position.setXYZ(idx+1,cx+ax,cy+ay,cz+az)
-        const shade = s.light*(.44+.67*Math.sqrt(t))
-        const lean = s.wave*.23
-        for (let k=0; k<2; k++) {
-          const value = k ? shade : shade*.8
-          color.setXYZ(idx,value,value,value)
-          normal.setXYZ(idx,nx+lean,ny*(1-.72*t)+.13,nz+.24*t)
-          idx++
+        points[idx] = cx-ax
+        points[idx+1] = cy-ay
+        points[idx+2] = cz-az
+        points[idx+3] = cx+ax
+        points[idx+4] = cy+ay
+        points[idx+5] = cz+az
+        normals[idx] = normals[idx+3] = nx+s.wave*.23
+        normals[idx+1] = normals[idx+4] = ny*(1-.72*t)+.13
+        normals[idx+2] = normals[idx+5] = nz+.24*t
+        if (fresh) {
+          const shade = s.light*(.44+.67*Math.sqrt(t))
+          color.setXYZ(idx/3,shade*.8,shade*.8,shade*.8)
+          color.setXYZ(idx/3+1,shade,shade,shade)
         }
+        idx+=6
       }
     }
-    position.needsUpdate = normal.needsUpdate = color.needsUpdate = true
+    position.needsUpdate = normal.needsUpdate = true
   }
 }

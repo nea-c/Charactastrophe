@@ -5,14 +5,13 @@ import type { Identity } from './identity'
 import type { Match, Side } from './match'
 import { CustomRoom } from './room'
 import { playerName, prepareRoom, showTables, tableName, watchControls } from './room-ui'
-import { liveFrame, readFrame } from './spectator'
+import { readFrame, ViewStream, type Screen } from './spectator'
 import { findTable, member, type Board, type Request } from './tables'
 
-type Frame = NonNullable<ReturnType<typeof readFrame>>
 interface Events {
   pair: (host: boolean, table: string, rival: string, send: (data: string) => void) => Battle
   back: (interrupted: boolean) => void
-  watch: (frame: Frame, side: Side, fresh: boolean, names: string[]) => void
+  watch: (frame: Screen, side: Side, fresh: boolean, names: string[]) => void
   failed: (reason: 'roomFull' | 'lost') => void
 }
 
@@ -26,10 +25,11 @@ export class Club {
   private watching = ''
   private selected: Side = 0
   private names: string[] = []
-  private frame?: Frame
-  private broadcast = 0
-  private last = ''
-  private lastSent = 0
+  private frame?: Screen
+  private stream?: ViewStream
+  private compact = false
+  private clock = 0
+  private queued = false
   private returning = false
 
   constructor(word: string, identity: Identity, private editor: Editor, private events: Events) {
@@ -52,7 +52,8 @@ export class Club {
 
   private request = (request: Request) => {
     if (request.action==='return') this.returning = true
-    this.room.request(request)
+    // Rooms with an earlier coordinator or viewer still accept full frames.
+    this.room.request(request.action==='watch' ? {...request,live:true} : request)
   }
 
   private changed(board: Board, id: string) {
@@ -71,11 +72,12 @@ export class Club {
         this.battle = this.events.pair(this.host,name,rival,data => this.room.duel(token,data))
       }
       // Nothing is streamed for a table with no spectators.
-      const spectators = board.members.some(p => p.watching===id)
-      if (spectators) {
-        this.last = ''
-        if (!this.broadcast) this.broadcast = window.setInterval(() => this.sendFrame(),80)
-        this.sendFrame()
+      const spectators = board.members.filter(p => p.watching===id)
+      if (spectators.length) {
+        this.stream ??= new ViewStream()
+        this.compact = spectators.every(p => p.live===true)
+        this.editor.onChange = this.changedView
+        this.sendFrame(true)
       } else this.stopStream()
       return
     }
@@ -102,36 +104,47 @@ export class Club {
     this.match = match
     const replay = this.finished
     this.finished = false
-    this.last = ''
     if (this.host && replay) this.request({action:'replay',game:this.game})
-    this.sendFrame()
+    this.sendFrame(true)
   }
 
   finish() {
     this.finished = true
-    this.sendFrame()
+    this.sendFrame(true)
     if (this.host) this.request({action:'finish',game:this.game})
   }
 
-  private sendFrame() {
-    if (!this.broadcast || !this.match || !this.battle) return
-    // While the scene is still, only the once-per-second clock needs an update.
-    const time = Math.floor(this.battle.elapsed()/1000)*1000
-    const state = liveFrame(this.match,time,this.editor,this.finished)
-    // Keep the final result available if it reached a spectator before the
-    // updated seating chart on a different WebRTC channel.
-    if (state===this.last && Date.now()-this.lastSent<2000) return
-    this.last = state
-    this.lastSent = Date.now()
-    this.room.stream(this.game,state)
+  // A tab change may also release a slider and switch cameras. Send the
+  // resulting view at the end of that same event, before the next paint.
+  private changedView = () => {
+    if (this.queued || this.finished) return
+    this.queued = true
+    queueMicrotask(() => {
+      this.queued = false
+      if (!this.finished) this.sendFrame(false)
+    })
+  }
+
+  private sendFrame(full: boolean) {
+    if (!this.stream || !this.match || !this.battle) return
+    const elapsed = this.battle.elapsed()
+    const time = Math.floor(elapsed/1000)*1000
+    const data = this.stream.send(this.match,time,this.editor,this.finished,full,this.compact)
+    if (data) this.room.stream(this.game,data)
+    if (full) {
+      // A late join or route change can miss the first state. Refresh on
+      // clock boundaries, and keep the final result available after play.
+      window.clearTimeout(this.clock)
+      const wait = this.finished ? 2000 : Math.ceil(time+1000-elapsed)
+      this.clock = window.setTimeout(() => this.sendFrame(true),wait)
+    }
   }
 
   private receive(from: string, data: string) {
     if (this.watching!==from || this.game) return
-    const frame = readFrame(data,this.frame?.match)
+    const frame = readFrame(data,this.frame)
     if (!frame) return
     const fresh = frame.match!==this.frame?.match
-    if (!fresh && this.frame && (frame.elapsed<this.frame.elapsed || !this.frame.panel)) return
     this.frame = frame
     this.events.watch(frame,this.selected,fresh,this.names)
   }
@@ -145,9 +158,9 @@ export class Club {
   }
 
   private stopStream() {
-    window.clearInterval(this.broadcast)
-    this.broadcast = 0
-    this.last = ''
+    window.clearTimeout(this.clock)
+    this.editor.onChange = undefined
+    this.stream = undefined
   }
 
   private clear() {

@@ -105,18 +105,26 @@ function normals(g: T.BufferGeometry, shared: Float32Array) {
     const x = v[bi]-v[ai], y = v[bi+1]-v[ai+1], z = v[bi+2]-v[ai+2]
     const u = v[ci]-v[ai], q = v[ci+1]-v[ai+1], w = v[ci+2]-v[ai+2]
     const nx = y*w-z*q, ny = z*u-x*w, nz = x*q-y*u
-    for (let j = i; j < i+3; j++) {
-      const k = (weld ? weld[t[j]] : t[j])*3
-      shared[k] += nx
-      shared[k+1] += ny
-      shared[k+2] += nz
-    }
+    const p = weld ? weld[a]*3 : ai
+    const qn = weld ? weld[b]*3 : bi
+    const r = weld ? weld[c]*3 : ci
+    shared[p] += nx
+    shared[p+1] += ny
+    shared[p+2] += nz
+    shared[qn] += nx
+    shared[qn+1] += ny
+    shared[qn+2] += nz
+    shared[r] += nx
+    shared[r+1] += ny
+    shared[r+2] += nz
   }
   for (let i = 0; i < n.count; i++) {
     const k = (weld ? weld[i] : i)*3
     const x = shared[k], y = shared[k+1], z = shared[k+2]
     const len = Math.sqrt(x*x+y*y+z*z) || 1
-    n.setXYZ(i, x/len, y/len, z/len)
+    n.array[i*3] = x/len
+    n.array[i*3+1] = y/len
+    n.array[i*3+2] = z/len
   }
   n.needsUpdate = true
 }
@@ -259,17 +267,16 @@ function finish(material: Surface, p: Figure, key: Paint, roughness: number) {
 
 class Piece {
   mesh: T.Mesh
-  private work: Float32Array
+  private work?: Float32Array
   private previous?: Figure
   private extras: Key[]
 
   constructor(private section: Section, mat: Surface) {
     this.extras = extraKeys(section.name)
     const geom = new T.BufferGeometry()
-    // UVs, index data and baked strand normals are identical on each avatar.
+    // Hidden hairstyles keep sharing the template until first selected.
     for (const [name,attr] of Object.entries(section.template.attributes)) {
-      const dynamic = name==='position' || (name==='normal' && !section.template.hasAttribute('color'))
-      geom.setAttribute(name,dynamic ? attr.clone() : attr)
+      geom.setAttribute(name,attr)
     }
     geom.setIndex(section.template.index)
     if (section.body) {
@@ -300,7 +307,6 @@ class Piece {
     }
     this.mesh.receiveShadow = !/^(Hair|Brows|Lashes)/.test(section.name)
     this.mesh.frustumCulled = false
-    this.work = new Float32Array(geom.attributes.position.count*3)
   }
 
   update(p: Figure) {
@@ -310,13 +316,23 @@ class Piece {
     if (name.startsWith('Hair')) this.mesh.visible = name==='Hair'+cap
     if (name.startsWith('Locks')) this.mesh.visible = name==='Locks'+p.hair
     if (!this.mesh.visible) return
+    // Lengthening the legs translates everything above the hips rigidly.
+    // Hair and facial accessories follow the neck in the same way.
+    if (!lower) this.mesh.position.y = legLift(p)+(head ? neckLift(p) : 0)
     const prev = this.previous
-    if (prev && prev.legs === p.legs &&
-      (lower || (prev.headSize === p.headSize && prev.neck === p.neck && prev.faceWidth === p.faceWidth && prev.height === p.height)) &&
+    if (prev && (!lower || prev.legs===p.legs) &&
+      (lower || (prev.headSize===p.headSize && (head || prev.neck===p.neck) && prev.faceWidth===p.faceWidth && prev.height===p.height)) &&
       !deltas.some(d => p[d.key] !== prev[d.key]) &&
       !this.extras.some(k => excess(p[k])!==excess(prev[k]))) return
     this.previous = {...p}
     const geom = this.mesh.geometry
+    if (!prev) {
+      geom.setAttribute('position',template.getAttribute('position').clone())
+      if (!template.hasAttribute('color')) {
+        geom.setAttribute('normal',template.getAttribute('normal').clone())
+        this.work = new Float32Array(geom.attributes.position.count*3)
+      }
+    }
     const pos = geom.getAttribute('position')
     const v = pos.array
     const base = template.getAttribute('position').array
@@ -332,23 +348,27 @@ class Piece {
       }
     }
     if (this.extras.some(k => excess(p[k])!==0)) exaggerate(name,p,base,v)
-    const neck = neckLift(p), lift = legLift(p)
+    const neck = head ? 0 : neckLift(p), lift = lower ? legLift(p) : 0
     const extension = neck>0 ? Math.max(0,neck-.43) : 0
     const scale = headScale(p)-1, vertical = headScale(p)/stature(p)-1
     const wide = unit(p.faceWidth)*.183+excess(p.faceWidth)*.38
     for (let i = 0; i < v.length; i += 3) {
       const y = base[i+1]
+      if (lower) {
+        v[i+1] += clamp((y+7.48)/7.35)*lift
+        continue
+      }
+      if (body && y<=5.72) continue
       const mask = head ? 1 : body ? soft((y-5.72)/.68)*soft((1.4-Math.abs(base[i]))/.67) : 0
-      const leg = lower ? clamp((y+7.48)/7.35) : 1
       const collar = head && y < 6.43 ? soft((y-5.47)/.96) : 1
       const face = mask*collar*(1-.48*soft((y-7.94)/.7))
       v[i] *= (1+scale*mask*collar)*(1+wide*face)
       const length = head ? extension : body ? extension*soft((y-6.15)/.32) : 0
-      v[i+1] += ((v[i+1]-6.22)*vertical+neck-extension)*mask + length + leg*lift
+      v[i+1] += ((v[i+1]-6.22)*vertical+neck-extension)*mask + length
       v[i+2] += (v[i+2]-.28)*scale*mask*collar
     }
     pos.needsUpdate = true
-    if (!geom.hasAttribute('color')) normals(geom,this.work)
+    if (this.work) normals(geom,this.work)
   }
 }
 
@@ -397,7 +417,7 @@ export class Character {
     this.mats.Brows.color.setHex(0x231712).lerp(dye,.14)
     this.mats.Lashes.color.setHex(0x241814)
     for (const piece of this.pieces) piece.update(p)
-    this.beard.update(p.beard,headScale(p),headScale(p)/stature(p))
+    this.beard.update(p.beard,headScale(p),headScale(p)/stature(p),legLift(p))
     this.root.scale.set(1,stature(p),1)
     this.root.position.y = floor*(1-stature(p))
   }

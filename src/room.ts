@@ -35,7 +35,7 @@ export class CustomRoom {
   private heartbeat = 0
   private seen = new Map<string,number>()
   private direct = new Set<string>()
-  private post: (packet: Envelope, to?: string) => void = () => {}
+  private post: (packet: Envelope, to?: string | string[]) => void = () => {}
   private leave: () => Promise<void> = async () => {}
 
   constructor(private name: string, private events: Events) {
@@ -56,7 +56,7 @@ export class CustomRoom {
       const room = joinRoom(peerConfig(),'room-'+word.trim().toLowerCase())
       const [send,listen] = room.makeAction<string>('tables')
       this.post = (packet,to) => {
-        if (this.closed || to===this.id || (to && !this.direct.has(to))) return
+        if (this.closed || (typeof to==='string' && (to===this.id || !this.direct.has(to)))) return
         void send(JSON.stringify(packet),to).catch(() => {
           // A channel may have closed between membership and send. Peer
           // departures and the heartbeat update the board in that case.
@@ -236,9 +236,15 @@ export class CustomRoom {
 
   stream(game: string, data: string) {
     if (findTable(this.board,this.id)?.game!==game) return
+    const packet: Data = {kind:'screen',game,data}
+    const receivers: string[] = []
     for (const p of this.board.members) {
-      if (p.watching===this.id) this.send(p.id,{kind:'screen',game,data})
+      if (p.watching!==this.id) continue
+      if (this.direct.has(p.id)) receivers.push(p.id)
+      else this.send(p.id,packet)
     }
+    // Trystero encodes the message once for all direct spectators.
+    if (receivers.length) this.post(packet,receivers)
   }
 
   private fail(reason: 'roomFull' | 'lost') {

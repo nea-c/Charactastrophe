@@ -8,6 +8,7 @@ export interface Member {
   number: number
   name: string
   watching: string
+  live?: boolean
 }
 
 export interface Table {
@@ -24,7 +25,7 @@ export interface Board {
 export type Request =
   | {action:'sit', table:number}
   | {action:'stand'}
-  | {action:'watch', player:string}
+  | {action:'watch', player:string, live?:boolean}
   | {action:'return'}
   | {action:'finish' | 'replay', game:string}
 
@@ -77,6 +78,7 @@ export function applyRequest(board: Board, id: string, request: Request) {
     case 'watch':
       if (current || !findTable(board,request.player)?.game) return false
       player.watching = request.player
+      player.live = request.live===true
       return true
     case 'stand':
       if (!current || current.game) return false
