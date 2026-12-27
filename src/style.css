@@ -146,10 +146,11 @@ input { user-select: text; }
   min-height: 44px;
   padding: 0 1.2em;
   color: #ffffffc4;
-  font: 500 clamp(12px,.94vw,16px)/1 'Segoe UI',sans-serif;
+  font: 500 clamp(13px,.96vw,18px)/1 'Segoe UI','Yu Gothic UI',sans-serif;
   letter-spacing: .04em;
   text-shadow: 0 1px 3px #10130f;
 }
+#version { font-size: 1.08em; }
 @media (hover: hover) {
   #btn-notes:hover { color: var(--gold); }
 }
@@ -1315,6 +1316,7 @@ h1 span:last-child { color: var(--gold); letter-spacing: .03em; margin-left: .11
 }
 @media (max-width: 495px), (max-height: 415px) {
   .language { height: 34px; padding: 0 .12em; font-size: 12px; }
+  #btn-notes { font-size: 12px; }
   .language .icon { display: none; }
   :lang(en) .views .icon { display: none; }
   :lang(en) .parts button { font-size: .88em; }
