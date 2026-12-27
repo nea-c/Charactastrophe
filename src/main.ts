@@ -1,0 +1,289 @@
+import './style.css'
+import { Battle } from './battle'
+import { Editor, by, all } from './editor'
+import { Portraits } from './face3d'
+import { setupGuide } from './guide'
+import { winner, MATCH_MS, type Match, type Side } from './match'
+import { DEFAULT, type Figure, type Difficulty } from './types'
+import { sound } from './sound'
+import type { Mode } from './network'
+import { applyLanguage, gameTitle, initialLanguage, localized, t, type Language, type Message } from './i18n'
+
+const pose: Figure = {
+  ...DEFAULT, hair:5, hairColor:0x512e1c, beard:3, beardColor:0x512e1c, shirt:0x294b55, shirtMetal:58, skin:0x935836,
+  upperArm:76, chest:68, shoulders:69,
+  jawWidth:72, chin:57, browHeight:32, browTilt:68, noseHeight:62,
+  eyeSize:43, cheeks:27, mouthWidth:64, lipSize:39, faceWidth:57, gloss:36
+}
+
+const notice = by('#notice')
+const waitLabel = by('#wait-label')
+const word = by<HTMLInputElement>('#room-input')
+const rematch = by<HTMLButtonElement>('#btn-rematch')
+const leave = by<HTMLButtonElement>('#leave')
+const clock = by('#clock')
+const countdown = by('#countdown')
+const canvas = by<HTMLCanvasElement>('#portraits')
+let scene: Portraits
+let editor: Editor
+let difficulty: Difficulty = 'normal'
+let battle: Battle | undefined
+let lastSecond = -10
+let invited = ''
+let screen = 'lobby'
+let copyTimer = 0
+let noticeMessage: Message | null = 'loading'
+
+function setNotice(message: Message | null) {
+  noticeMessage = message
+  notice.textContent = message ? t(message) : ''
+}
+
+function updateSoundLabel() {
+  by('#volume-toggle span').textContent = t(sound.muted ? 'off' : 'on')
+  by('#volume-toggle').setAttribute('aria-pressed',String(!sound.muted))
+}
+
+function languageMenu() {
+  const render = (language: Language, remember = false) => {
+    applyLanguage(language,remember)
+    updateSoundLabel()
+    setNotice(noticeMessage)
+  }
+  render(initialLanguage())
+  for (const button of all('[data-language]')) {
+    button.onclick = () => render(button.dataset.language as Language,true)
+  }
+  by('#app').hidden = false
+}
+
+const stages = {lobby:'.lobby-art',guide:'.guide-art',game:'.pair',result:'.trio'}
+
+function show(next: keyof typeof stages) {
+  screen = next
+  for (const id of Object.keys(stages)) by('#'+id).hidden = id !== next
+  by(stages[next]).prepend(canvas)
+}
+
+function lobby(message: Message | null = null) {
+  sound.cancelStart()
+  battle?.close()
+  battle = undefined
+  editor.end()
+  by('#waiting').hidden = true
+  waitLabel.classList.remove('searching')
+  by('#lobby-menu').hidden = false
+  setNotice(message)
+  by('#moments').replaceChildren()
+  show('lobby')
+  scene.show(pose)
+  scene.view('face',-.36)
+  const url = new URL(location.href)
+  if (url.searchParams.has('room')) {
+    url.searchParams.delete('room')
+    url.searchParams.delete('mode')
+    history.replaceState(null,'',url)
+  }
+}
+
+function time(elapsed: number) {
+  editor.time(elapsed)
+  const left = Math.max(0,Math.ceil((MATCH_MS-Math.max(0,elapsed))/1000))
+  const second = elapsed<0 ? -Math.ceil(-elapsed/1000) : left
+  if (lastSecond === second) return
+  clock.textContent = Math.floor(left/60)+':'+String(left%60).padStart(2,'0')
+  if (second<0) {
+    countdown.hidden = false
+    countdown.textContent = String(-second)
+    sound.countIn(-elapsed)
+  } else {
+    countdown.hidden = true
+    if (lastSecond<0) sound.countIn(0)
+    if (second<=5 && second>0) sound.urgent()
+  }
+  clock.classList.toggle('urgent',second>=0 && second<=5)
+  lastSecond = second
+}
+
+function draw(match: Match, side: Side) {
+  editor.update(match,side)
+  scene.change(match.figure,match.goal[side])
+}
+
+function result(match: Match, side: Side) {
+  editor.end()
+  const me = match.goal[side], them = match.goal[1-side]
+  const first = winner(match)
+  sound.end()
+  by('#verdict').textContent = t(first===null ? 'draw' : first===side ? 'win' : 'loss')
+  rematch.disabled = false
+  rematch.textContent = t('rematch')
+  show('result')
+  const frames = [...match.snapshots,match.figure]
+  const photos = scene.compare(me,match.figure,them,match.snapshots)
+  const label = by('#moment-label')
+  label.textContent = t('complete')
+  const buttons: HTMLButtonElement[] = photos.map((photo,i) => {
+    const last = i===photos.length-1
+    const minute = (i+1)+localized('分',' min')
+    const title = last ? t('complete') : minute+localized('経過','')
+    const button = document.createElement('button')
+    button.dataset.moment = String(i)
+    button.setAttribute('aria-pressed',String(last))
+    button.setAttribute('aria-label',last ? t('lastPhoto') : title)
+    const img = new Image()
+    img.src = photo
+    img.alt = ''
+    img.draggable = false
+    button.append(img,last ? t('complete') : minute)
+    button.onclick = () => {
+      buttons.forEach(el => el.setAttribute('aria-pressed',String(el===button)))
+      label.textContent = title
+      scene.review(frames[i])
+    }
+    return button
+  })
+  by('#moments').replaceChildren(...buttons)
+}
+
+function start(mode: Mode | 'cpu') {
+  if (!scene || battle) return
+  if (screen==='guide') lobby()
+  const code = word.value.trim().slice(0,24)
+  if (!code && (mode==='room' || mode==='local')) {
+    word.focus()
+    setNotice('empty')
+    return
+  }
+  setNotice(null)
+  by('#lobby-menu').hidden = true
+  by('#waiting').hidden = false
+  waitLabel.classList.toggle('searching',mode!=='cpu')
+  waitLabel.textContent = t(mode==='local' ? 'waitingLocal' : 'searching')
+  by('#invite').hidden = mode !== 'room' && mode !== 'local'
+  by('#word').textContent = t('roomCode')+localized('　','  ')+code
+  by('#opponent').textContent = mode==='cpu' ? localized('CPU　','CPU · ')+t(difficulty) :
+    t(mode==='local' ? 'localMatch' : 'onlineMatch')
+  by('#copy').textContent = t('copy')
+  const url = new URL(location.href)
+  url.searchParams.set('room',code)
+  if (mode==='local') url.searchParams.set('mode','local')
+  else url.searchParams.delete('mode')
+  invited = url.toString()
+  battle = new Battle({
+    connected() {
+      setNotice(null)
+      waitLabel.classList.remove('searching')
+      waitLabel.textContent = t('connected')
+      if (mode!=='cpu') sound.ready()
+    },
+    observe: target => scene.observe(target),
+    start(match,side) {
+      leave.hidden = leave.disabled = mode!=='cpu'
+      by('#moments').replaceChildren()
+      show('game')
+      sound.cancelStart()
+      lastSecond = -10
+      editor.begin(battle!)
+      scene.show(match.figure,match.goal[side])
+    },
+    update:draw,
+    time,
+    finish:result,
+    again() {
+      if (!rematch.disabled) rematch.textContent = t('accept')
+    },
+    disconnected() {
+      if (screen==='result') {
+        rematch.disabled = true
+        rematch.textContent = t('departed')
+      } else {
+        lobby('lost')
+      }
+    }
+  },mode==='cpu' ? difficulty : undefined)
+  battle.open(mode,code)
+}
+
+function controls() {
+  setupGuide(scene,pose,open => open ? show('guide') : lobby())
+  document.addEventListener('click',e => {
+    const button = (e.target as Element).closest('button')
+    if (!button || button.disabled || button.matches('[data-option],[data-step],[data-pick],#volume-toggle')) return
+    sound.select(button.matches('[data-mode],#btn-rematch,#btn-room,#btn-save-photo,#break-limit'))
+  },true)
+  const levels = all('[data-level]')
+  for (const el of levels) el.onclick = () => {
+    difficulty = el.dataset.level as Difficulty
+    levels.forEach(b => b.setAttribute('aria-pressed',String(el === b)))
+  }
+  for (const el of all<HTMLButtonElement>('[data-mode]')) {
+    el.disabled = false
+    el.onclick = () => start(el.dataset.mode as Mode | 'cpu')
+  }
+  by<HTMLButtonElement>('#btn-room').disabled = false
+  by('#room-form').onsubmit = e => {
+    e.preventDefault()
+    start('room')
+  }
+  leave.onclick = () => {
+    if (!leave.disabled && screen==='game') lobby()
+  }
+  for (const id of ['#btn-back-lobby','#cancel']) by(id).onclick = () => lobby()
+  by('#copy').onclick = async () => {
+    window.clearTimeout(copyTimer)
+    try {
+      await navigator.clipboard.writeText(invited)
+      by('#copy').textContent = t('copied')
+      copyTimer = window.setTimeout(() => { by('#copy').textContent = t('copy') },1700)
+    } catch {
+      if (!waitLabel.classList.contains('searching')) return
+      notice.textContent = invited
+      const range = document.createRange()
+      range.selectNodeContents(notice)
+      window.getSelection()?.removeAllRanges()
+      window.getSelection()?.addRange(range)
+    }
+  }
+  by('#volume-toggle').onclick = () => {
+    sound.muted = !sound.muted
+    updateSoundLabel()
+    if (!sound.muted) sound.unlock()
+  }
+  rematch.onclick = () => {
+    rematch.disabled = true
+    rematch.textContent = t('waitingRematch')
+    battle?.rematch()
+  }
+  by('#btn-save-photo').onclick = () => {
+    const link = document.createElement('a')
+    link.href = scene.photo()
+    link.download = gameTitle()+'.png'
+    link.click()
+  }
+}
+
+async function boot() {
+  languageMenu()
+  sound.prepare()
+  document.addEventListener('visibilitychange',() => {
+    if (document.hidden) sound.cancelStart()
+  })
+  window.addEventListener('pointerdown',() => sound.unlock())
+  window.addEventListener('keydown',() => sound.unlock())
+  const params = new URL(location.href).searchParams
+  word.value = params.get('room')?.trim().slice(0,24) || String(1000+Math.floor(Math.random()*9000))
+  scene = await Portraits.create(canvas)
+  const pictures = scene.thumbnails()
+  editor = new Editor(scene,pictures)
+  scene.show(pose)
+  scene.view('face',-.36)
+  controls()
+  setNotice(null)
+  if (params.get('room')) start(params.get('mode') === 'local' ? 'local' : 'room')
+}
+
+void boot().catch(error => {
+  setNotice('loadError')
+  console.error(error)
+})

@@ -1,0 +1,6 @@
+node_modules
+dist
+.DS_Store
+
+/public/models/michelle.glb
+/docs/models/michelle.glb

@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#171915">
+    <title>キャラクリバトル</title>
+    <script type="module" crossorigin src="./assets/index-BcZNzDKG.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/three-core-BeNDYTfQ.js">
+    <link rel="modulepreload" crossorigin href="./assets/three-renderer-CitM2F9y.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-DnSv7inC.css">
+  </head>
+  <body>
+    <svg class="library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol viewBox="0 0 32 32" id="full">
+        <circle cx="16" cy="4.6" r="2.8"/>
+        <path d="M11 16v-5l-3.4 7.6c-.7 1.5-2.4.5-1.9-.8l3-8.1c.9-1.9 4.4-1 5-2.3m4.6 0c.6 1.3 4.1.4 5 2.3l3 8.1c.5 1.3-1.2 2.3-1.9.8L21 11v5l.4 13c0 1.2-2.5 1.4-2.8.2L16 18.7l-2.6 10.5c-.3 1.2-2.8 1-2.8-.2l.4-13"/>
+      </symbol>
+      <symbol viewBox="0 0 32 32" id="body">
+        <path d="M12 2v3.6c-.5 2-5.7 2.1-7.7 4.1-2.2 2-2 7.3-2.8 12.2L6 23l1.6-6.5C8.4 21.3 10 23.7 9 29h14c-1-5.3.6-7.7 1.4-12.5L26 23l4.5-1.1c-.8-4.9-.6-10.2-2.8-12.2-2-2-7.2-2.1-7.7-4.1V2M9.7 7.4l6.3 4.1 6.3-4.1"/>
+      </symbol>
+      <symbol viewBox="0 0 32 32" id="face">
+        <path d="M6.6 13.2C5.4 5 10 2.1 16 2.1S26.6 5 25.4 13.2c3.7-1 1.8 5.8-.9 6.2-.9 4.2-5.5 9.4-8.5 9.4s-7.6-5.2-8.5-9.4c-2.7-.4-4.6-7.2-.9-6.2Z"/>
+        <path d="M10 14.3h3m6 0h3M13.6 22h4.8"/>
+      </symbol>
+      <symbol viewBox="0 0 32 32" id="side">
+        <path d="M9 29v-5.8C9 20.4 4.3 17.6 4.3 11.5 4.3 6.4 9 2.3 15 2.3c5.3 0 10 2.8 10 9.2l3 5c.7 1.4-2.6 1.2-2.8 1.8-.4 1-.2 6.1-2.4 6.1l-4.3-.1V29M20 12h2m-11.7 4.8c-3.7-3.2.4-6.4 1.9-3.4"/>
+      </symbol>
+      <symbol viewBox="0 0 32 32" id="hair">
+        <path d="M6.1 22c-3-1.9-4.7-6.1-3.1-10.5C4.7 6.8 8.8 2.2 16 2.2c4.8 0 8.3 2 9 5.3 5.6 1.6 5.6 10.1.9 14.9.1-3.6-1.9-7-4.1-9.8C18 18 13 20 9.1 20c2.4-1.5 4.3-4 4.6-6.6C9.9 16.6 6.8 17.8 6.1 22ZM8.9 23.5C10 26.5 14.2 29 16 29s6-2.5 7.1-5.5"/>
+      </symbol>
+      <symbol viewBox="0 0 32 32" id="skin">
+        <path d="M16 2C10.8 9 6.8 14 6.8 19.5a9.2 9.2 0 0 0 18.4 0C25.2 14 21.2 9 16 2Z"/>
+        <path d="M11.1 19.7c0 2.5 2 4.8 4.4 4.8"/>
+      </symbol>
+      <symbol viewBox="0 0 32 32" id="drag">
+        <rect x="7" y="2" width="18" height="28" rx="9"/>
+        <path d="M7 13h18M16 13V2"/><path fill="currentColor" stroke="none" d="M8 12c0-4.5 1.4-8.6 7-9v9Z"/>
+      </symbol>
+      <symbol viewBox="0 0 32 32" id="wheel">
+        <rect x="7" y="2" width="18" height="28" rx="9"/>
+        <path d="M16 8v7" stroke-width="3.8"/>
+      </symbol>
+      <symbol viewBox="0 0 32 32" id="volume">
+        <path d="M3 12h5l7.4-6v20L8 20H3ZM21 11a6.5 6.5 0 0 1 0 10m3.4-13.6a11.5 11.5 0 0 1 0 17.2"/>
+      </symbol>
+      <symbol viewBox="0 0 32 32" id="exit">
+        <path d="M16 4H5v24h11M12 16h17m-7-7 7 7-7 7"/>
+      </symbol>
+      <symbol viewBox="0 0 32 32" id="legs">
+        <path d="M7 3h18l1 7-2.5 12-.5 5 3 2h-7l-.5-6L16 12l-2.5 11-.5 6H6l3-2-.5-5L6 10Z"/>
+        <path d="M7 6h18m-16 13 4 1m6 0 4-1"/>
+      </symbol>
+      <symbol id="crest" viewBox="-50 -50 100 100">
+        <g fill="none" stroke="currentColor">
+          <circle r="45.4" stroke-width="2.4"/>
+          <circle r="41.7" stroke-width="1"/>
+        </g>
+        <g fill="currentColor">
+          <path d="M-35-9C-22-44 26-48 36-8C22-38-22-29-14-7C-9 8 14-2 3-15C23-1 5 18-14 13C-25 10-32 1-30-11C-34-5-34 1-33 5Z"/>
+          <path transform="rotate(180)" d="M-35-9C-22-44 26-48 36-8C22-38-22-29-14-7C-9 8 14-2 3-15C23-1 5 18-14 13C-25 10-32 1-30-11C-34-5-34 1-33 5Z"/>
+          <circle r="5.2"/>
+        </g>
+      </symbol>
+      <symbol id="flourish" viewBox="0 0 104 20">
+        <path fill="currentColor" d="M1 10 68 9c10 0 18-7 25-6L79 9h14l5-4 5 5-5 5-5-4H79l14 6c-7 0-15-6-25-6Z"/>
+      </symbol>
+    </svg>
+    <main class="screen" id="app" hidden>
+      <section id="lobby">
+        <div class="language" role="group" aria-label="言語" data-aria="language">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5"/>
+            <ellipse cx="12" cy="12" rx="4" ry="9.5"/>
+            <path d="M2.5 12h19M4.5 6.5q7.5 3 15 0M4.5 17.5q7.5-3 15 0"/>
+          </svg>
+          <button lang="ja" data-language="ja" aria-pressed="true">日本語</button>
+          <button lang="en" data-language="en" aria-pressed="false">English</button>
+        </div>
+        <div class="lobby-inner ink">
+          <div class="lobby-copy">
+            <svg class="mon" aria-hidden="true"><use href="#crest"/></svg>
+            <h1><span data-text="title">キャラクリ</span><span data-text="subtitle">バトル</span></h1>
+            <button id="btn-guide" aria-controls="guide" disabled>
+              <svg class="icon" viewBox="0 0 28 24" aria-hidden="true">
+                <path d="M14 6Q10 2 2 3v16q8-1 12 2 4-3 12-2V3q-8-1-12 3v15"/>
+                <path d="M5 8q3-.4 6 1M5 12q3-.4 6 1M17 9q3-1.4 6-1m-6 5q3-1.4 6-1"/>
+              </svg>
+              <span data-text="howToPlay">遊び方</span>
+            </button>
+          </div>
+          <div class="menu">
+            <div id="lobby-menu">
+              <div class="menu-label" data-text="difficulty">CPUの強さ</div>
+              <div class="difficulty" role="group" aria-label="CPUの強さ" data-aria="difficulty">
+                <button data-level="easy" aria-pressed="false" data-text="easy">よわい</button>
+                <button data-level="normal" aria-pressed="true" data-text="normal">ふつう</button>
+                <button data-level="hard" aria-pressed="false" data-text="hard">むずかしい</button>
+              </div>
+              <button class="play" id="btn-cpu" data-mode="cpu" disabled data-text="cpu">CPUと対戦</button>
+              <div class="menu-label" data-text="online">通信対戦</div>
+              <button class="match" id="btn-quick" data-mode="quick" disabled data-text="quick">クイックマッチ</button>
+              <form class="room" id="room-form" novalidate>
+                <label for="room-input" data-text="roomCode">合言葉</label>
+                <input id="room-input" aria-label="合言葉" data-aria="roomCode" placeholder="合言葉" maxlength="24" autocomplete="off" required>
+                <button id="btn-room" type="submit" disabled data-text="join">対戦</button>
+              </form>
+            </div>
+            <div id="waiting" hidden>
+              <h2 id="wait-label" aria-live="polite" aria-atomic="true"></h2>
+              <div id="invite">
+                <p id="word"></p>
+                <button id="copy" class="play" data-text="copy">招待URLをコピー</button>
+              </div>
+              <button class="match" id="cancel" data-text="cancel">戻る</button>
+            </div>
+            <p class="notice" role="status" id="notice">モデルを読み込んでいます</p>
+          </div>
+        </div>
+        <div class="lobby-art">
+          <canvas id="portraits" aria-label="キャラクターの3D表示" data-aria="model"></canvas>
+        </div>
+      </section>
+
+      <section id="guide" hidden aria-labelledby="guide-title">
+        <div class="guide-panel ink">
+          <header class="guide-heading">
+            <svg class="mon" aria-hidden="true"><use href="#crest"/></svg>
+            <h2 id="guide-title" data-text="howToPlay">遊び方</h2>
+            <button id="guide-back" class="match">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5-7 7 7 7M3 12h18"/></svg>
+              <span data-text="cancel">戻る</span>
+            </button>
+          </header>
+          <nav class="guide-tabs" role="tablist" aria-labelledby="guide-title">
+            <button role="tab" id="tab-rules" data-lesson="rules" aria-selected="true" aria-controls="lesson-rules" tabindex="0" data-text="rulesTab">基本ルール</button>
+            <button role="tab" id="tab-controls" data-lesson="controls" aria-selected="false" aria-controls="lesson-controls" tabindex="-1" data-text="controlsTab">操作方法</button>
+            <button role="tab" id="tab-limit" data-lesson="limit" aria-selected="false" aria-controls="lesson-limit" tabindex="-1" data-text="limitTab">限界突破</button>
+            <button role="tab" id="tab-modes" data-lesson="modes" aria-selected="false" aria-controls="lesson-modes" tabindex="-1" data-text="modesTab">対戦方法</button>
+          </nav>
+          <div class="guide-copy">
+            <div id="lesson-rules" role="tabpanel" aria-labelledby="tab-rules" tabindex="0">
+              <div class="guide-entry">
+                <h3 data-text="sharedHeading"></h3>
+                <p data-text="sharedHelp"></p>
+              </div>
+              <div class="guide-entry">
+                <h3 data-text="goalHeading"></h3>
+                <p data-text="goalHelp"></p>
+              </div>
+              <div class="guide-entry">
+                <h3 data-text="photosHeading"></h3>
+                <p data-text="photosHelp"></p>
+              </div>
+            </div>
+            <div id="lesson-controls" role="tabpanel" aria-labelledby="tab-controls" tabindex="0" hidden>
+              <div class="guide-entry">
+                <h3 data-text="editHeading"></h3>
+                <p data-text="editHelp"></p>
+              </div>
+              <div class="guide-entry">
+                <h3 data-text="rivalHeading"></h3>
+                <p data-text="rivalHelp"></p>
+              </div>
+              <div class="guide-entry">
+                <h3 data-text="cameraHeading"></h3>
+                <p data-text="cameraHelp"></p>
+              </div>
+            </div>
+            <div id="lesson-limit" role="tabpanel" aria-labelledby="tab-limit" tabindex="0" hidden>
+              <div class="guide-entry">
+                <h3 data-text="usesHeading"></h3>
+                <p data-text="usesHelp"></p>
+              </div>
+              <div class="guide-entry">
+                <h3 data-text="extendHeading"></h3>
+                <p data-text="extendHelp"></p>
+              </div>
+              <div class="guide-entry">
+                <h3 data-text="doubleHeading"></h3>
+                <p data-text="doubleHelp"></p>
+              </div>
+            </div>
+            <div id="lesson-modes" role="tabpanel" aria-labelledby="tab-modes" tabindex="0" hidden>
+              <div class="guide-entry">
+                <h3 data-text="startHeading"></h3>
+                <p data-text="startHelp"></p>
+              </div>
+              <div class="guide-entry">
+                <h3 data-text="quickHeading"></h3>
+                <p data-text="quickHelp"></p>
+              </div>
+              <div class="guide-entry">
+                <h3 data-text="friendHeading"></h3>
+                <p data-text="friendHelp"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="guide-art">
+          <div class="hud guide-labels">
+            <div class="label current"><span data-text="current">編集中</span></div>
+            <div class="label target"><span data-text="target">目標</span></div>
+          </div>
+          <div class="hud guide-compare" hidden>
+            <div class="label current"><span data-text="myGoalBefore"></span></div>
+            <div class="label target"><span data-text="myGoalAfter"></span></div>
+          </div>
+          <div class="guide-values" hidden>
+            <div><span></span><b></b></div>
+            <div><span></span><b></b></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="game" hidden>
+        <aside class="editor ink">
+          <header class="editor-heading">
+            <svg class="mon" aria-hidden="true"><use href="#crest"/></svg>
+            <h2 data-text="creation">キャラクター作成</h2><small id="opponent"></small>
+          </header>
+          <nav class="parts" aria-label="部位" data-aria="category"></nav>
+          <div id="settings"></div>
+          <footer class="tools">
+            <button id="volume-toggle" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#volume"/></svg><b data-text="sound">効果音</b><span>入</span></button>
+            <div id="activity" hidden><b data-text="rival">相手</b><span></span></div>
+            <button id="leave"><svg class="icon" aria-hidden="true"><use href="#exit"/></svg><span data-text="leave">退出</span></button>
+          </footer>
+        </aside>
+        <div class="stage">
+          <header class="hud">
+            <div class="label current"><span data-text="current">編集中</span></div>
+            <div class="time" aria-label="残り時間" data-aria="time"><b id="clock">3:00</b>
+              <span id="rival-break" role="status" hidden></span>
+            </div>
+            <div class="label target"><span data-text="target">目標</span></div>
+          </header>
+          <div class="pair"><div id="countdown" hidden></div></div>
+          <nav class="views" aria-label="限界突破と視点" data-aria="views">
+            <button id="break-limit" disabled aria-label="限界突破" data-aria="limit">
+              <svg class="mon" aria-hidden="true"><use href="#crest"/></svg>
+              <span data-text="limit">限界突破</span><b><small data-text="stock">残</small><i id="breaks-left">3</i></b>
+            </button>
+            <button data-view="full"><svg class="icon" aria-hidden="true"><use href="#full"/></svg><span data-text="full">全身</span></button>
+            <button data-view="upper" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#body"/></svg><span data-text="upper">上半身</span></button>
+            <button data-view="legs"><svg class="icon" aria-hidden="true"><use href="#legs"/></svg><span data-text="legs">脚</span></button>
+            <button data-view="face"><svg class="icon" aria-hidden="true"><use href="#face"/></svg><span data-text="face">顔</span></button>
+            <button data-view="profile"><svg class="icon" aria-hidden="true"><use href="#side"/></svg><span data-text="profile">横顔</span></button>
+            <div class="hints"><span><svg class="icon" aria-hidden="true"><use href="#drag"/></svg><span data-text="drag">回転・上下移動</span></span>
+              <span><svg class="icon" aria-hidden="true"><use href="#wheel"/></svg><span data-text="zoom">拡大・縮小</span></span></div>
+          </nav>
+        </div>
+      </section>
+      <section id="result" hidden>
+        <header class="conclusion">
+          <svg aria-hidden="true"><use href="#flourish"/></svg>
+          <h2 id="verdict"></h2>
+          <svg aria-hidden="true"><use href="#flourish"/></svg>
+        </header>
+        <div class="finished">
+          <div class="result-labels">
+            <div data-text="myTarget">自分の目標</div>
+            <div id="moment-label" data-text="complete">完成</div>
+            <div data-text="theirTarget">相手の目標</div>
+          </div>
+          <div class="trio"></div>
+        </div>
+        <footer class="result-bar">
+          <div class="history">
+            <h3 id="history-title" data-text="progress">経過写真</h3>
+            <div id="moments" role="group" aria-labelledby="history-title"></div>
+          </div>
+          <div class="result-actions">
+            <button class="match" id="btn-save-photo" data-text="save">画像を保存</button>
+            <button class="play" id="btn-rematch" data-text="rematch">再戦</button>
+            <button class="match" id="btn-back-lobby" data-text="menu">対戦メニュー</button>
+          </div>
+        </footer>
+      </section>
+    </main>
+  </body>
+</html>
