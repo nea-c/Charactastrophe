@@ -11,7 +11,7 @@ import { DEFAULT, type Figure, type Difficulty } from './types'
 import { sound } from './sound'
 import type { Mode } from './network'
 import { applyLanguage, initialLanguage, localized, t, type Language, type Message } from './i18n'
-import { decodeResult, encodeResult } from './result'
+import { decodeResult, encodeResult, type MatchResult } from './result'
 import { preparePost } from './post'
 
 const pose: Figure = {
@@ -154,20 +154,20 @@ function draw(match: Match, side: Side) {
   scene.change(match.figure,match.goal[side])
 }
 
-function result(match: Match, side: Side, shared = false, names?: string[]) {
+function result(data: MatchResult, shared = false, names?: string[]) {
   editor.end()
+  const {match,side,winningSide} = data
   const me = match.goal[side], them = match.goal[1-side]
-  const first = winner(match)
   if (!shared) sound.end()
-  const verdict = t(first===null ? 'draw' : first===side ? 'win' : 'loss')
-  const code = encodeResult(match,side)
+  const verdict = t(winningSide===null ? 'draw' : winningSide===side ? 'win' : 'loss')
+  const code = encodeResult(data)
   updateAddress(code)
   const spectator = !!names
   const post = by<HTMLButtonElement>('#btn-post')
   post.onclick = null
   post.disabled = post.hidden = shared || spectator
   if (!post.hidden) preparePost(scene,{...match.figure},code,verdict)
-  if (names && first!==null) namedText(by('#verdict'),names[first],localized('の勝利',' wins'))
+  if (names && winningSide!==null) namedText(by('#verdict'),names[winningSide],localized('の勝利',' wins'))
   else by('#verdict').textContent = verdict
   const target = localized('の目標','’s Target')
   const left = by('.result-labels [data-text="myTarget"]')
@@ -277,7 +277,7 @@ function makeBattle(mode: Mode | 'room' | 'cpu') {
     time,
     finish(match,side) {
       club?.finish()
-      result(match,side)
+      result({match,side,winningSide:winner(match)})
     },
     again() {
       if (!rematch.disabled) rematch.textContent = t('accept')
@@ -319,7 +319,7 @@ function enterClub(code: string, identity: Identity) {
     },
     watch({match,elapsed,panel},side,fresh,names) {
       if (!panel) {
-        result(match,side,false,names)
+        result({match,side,winningSide:winner(match)},false,names)
         return
       }
       if (fresh || screen!=='game') {
@@ -416,7 +416,7 @@ async function boot() {
   setNotice(null)
   if (params.has('result')) {
     const shared = decodeResult(params.get('result'))
-    if (shared) result(shared.match,shared.side,true)
+    if (shared) result(shared,true)
     else updateAddress()
   } else if (params.get('room')) start(params.get('mode') === 'local' ? 'local' : 'room')
 }

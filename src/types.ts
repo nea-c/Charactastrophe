@@ -128,16 +128,11 @@ export const groups: { name: string, icon: string, pages: Page[] }[] = [
   ] }
 ]
 
-// Keep both group and page membership for results played under older rules.
-export const shapeGroup = new Map<Key,'body' | 'face'>()
 export const shapePage = new Map<Key,Page>()
 for (const group of groups) {
   if (group.icon!=='body' && group.icon!=='face') continue
   for (const page of group.pages) {
-    for (const key of page.items) {
-      shapeGroup.set(key,group.icon)
-      shapePage.set(key,page)
-    }
+    for (const key of page.items) shapePage.set(key,page)
   }
 }
 export const shapeKeys = Array.from(shapePage.keys())

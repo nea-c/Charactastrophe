@@ -1,14 +1,9 @@
-import { DEFAULT, bounded, excess, finishes, isChoice, isPaint, isStep, keys, limit, paints, shapeKeys, shapeGroup, shapePage, shaved, type Figure, type Key } from './types'
+import { DEFAULT, bounded, excess, finishes, isChoice, isPaint, isStep, keys, limit, paints, shapeKeys, shapePage, shaved, type Figure, type Key } from './types'
 import { pack, rgb } from './palette'
-import { previousDyes } from './result-v1'
 
 export const MATCH_MS = 180_000
 export const READY_MS = 3000
-// The result header identifies the rules used when the match was played.
-export const BREAK_LIMITS = {1:5, 2:2, 3:5} as const
-export type Rules = keyof typeof BREAK_LIMITS
-export const CURRENT_RULES = 3
-export const BREAK_COUNT = BREAK_LIMITS[CURRENT_RULES]
+export const BREAK_COUNT = 5
 const MAX_BREAK_BONUS = .1
 export const PHOTO_MS = 60_000
 export const PHOTO_COUNT = MATCH_MS / PHOTO_MS
@@ -21,12 +16,8 @@ export interface Input {
 export type Command = Input | { action:'break', key:Key }
 export type Breaks = [Key[],Key[]]
 
-export function canBreak(used: readonly Key[], key: Key, rules: Rules = CURRENT_RULES) {
-  if (!shapePage.has(key) || used.length>=BREAK_LIMITS[rules]) return false
-  if (rules===3) return !used.includes(key)
-  // Legacy links allowed one choice per tab (v1) or per category (v2).
-  const groups = rules===1 ? shapePage : shapeGroup
-  return !used.some(k => groups.get(k)===groups.get(key))
+export function canBreak(used: readonly Key[], key: Key) {
+  return shapePage.has(key) && used.length<BREAK_COUNT && !used.includes(key)
 }
 
 const factor: Partial<Record<Key,number>> = {
@@ -48,7 +39,7 @@ function gap(key: Key, a: number, b: number) {
 
 // Only the final comparison needs the two recipes. No running total is kept.
 export function winner(match: Match): Side | null {
-  const {figure,goal,original,rules} = match
+  const {figure,goal,original} = match
   let margin = 0
   for (const key of keys) {
     // A hidden dye must not win or lose points. Inactive finishes look matte.
@@ -69,10 +60,7 @@ export function winner(match: Match): Side | null {
       // bonus. Apply it after weighting so every feature has the same cap.
       const beyond = excess(actual)
       const side = goal.findIndex(target => excess(target[key])*beyond>0)
-      if (side!==-1) {
-        if (rules===3) points += (side===0 ? 1 : -1)*MAX_BREAK_BONUS*Math.abs(beyond)
-        else points *= 1+Math.abs(beyond)
-      }
+      if (side!==-1) points += (side===0 ? 1 : -1)*MAX_BREAK_BONUS*Math.abs(beyond)
     }
     margin += points
   }
@@ -87,7 +75,7 @@ export function randomSeries(seed: number) {
   }
 }
 
-export function targets(seed: number, rules: Rules = CURRENT_RULES): [Figure,Figure] {
+export function targets(seed: number): [Figure,Figure] {
   const random = randomSeries(seed)
   const pick = <T>(options: readonly T[]) => options[Math.floor(random()*options.length)]
   const a = {...DEFAULT}, b = {...DEFAULT}
@@ -129,14 +117,8 @@ export function targets(seed: number, rules: Rules = CURRENT_RULES): [Figure,Fig
     return color
   }
   for (const key of ['hairColor','beardColor','shirt','pants'] as const) {
-    if (rules===1) {
-      const pool = previousDyes[key].filter(c => colorGap(c,DEFAULT[key])>=100)
-      a[key] = pick(pool)
-      b[key] = pick(pool.filter(c => colorGap(c,a[key])>100))
-    } else {
-      a[key] = dye(DEFAULT[key])
-      b[key] = dye(DEFAULT[key],a[key])
-    }
+    a[key] = dye(DEFAULT[key])
+    b[key] = dye(DEFAULT[key],a[key])
   }
   // When a special finish is present, both players have the same amount to change.
   for (const effect of [0,1] as const) {
@@ -161,8 +143,8 @@ export class Match {
   readonly breaks: Breaks = [[],[]]
   readonly inputs: [Input,Input] = [{key:null,value:0},{key:null,value:0}]
 
-  constructor(readonly seed: number, readonly rules: Rules = CURRENT_RULES) {
-    this.original = targets(seed,rules)
+  constructor(readonly seed: number) {
+    this.original = targets(seed)
     this.goal = [{...this.original[0]},{...this.original[1]}]
   }
 
@@ -175,11 +157,11 @@ export class Match {
   }
 
   remaining(side: Side) {
-    return BREAK_LIMITS[this.rules]-this.breaks[side].length
+    return BREAK_COUNT-this.breaks[side].length
   }
 
   private addBreak(side: Side, key: Key) {
-    if (!canBreak(this.breaks[side],key,this.rules)) return
+    if (!canBreak(this.breaks[side],key)) return
     this.breaks[side].push(key)
     this.opened.add(key)
     this.goal[side][key] = this.original[side][key]>50 ? 200 : -100
