@@ -1,5 +1,5 @@
 import {
-  DEFAULT, choices, groups, hairOrder, isChoice, isPaint, limit, minimum, shapePage,
+  DEFAULT, choices, groups, hairOrder, isChoice, isPaint, limit, minimum, shapeGroup,
   type CameraView, type Choice, type Figure, type Key
 } from './types'
 import { hex } from './palette'
@@ -107,7 +107,7 @@ export class Editor {
     const select = (e: Event) => {
       const row = (e.target as Element).closest<HTMLElement>('.row')
       const key = row?.dataset.key as Key | undefined
-      if (key && key!==this.active && shapePage.has(key)) {
+      if (key && key!==this.active && shapeGroup.has(key)) {
         this.active = key
         this.refresh()
       }
@@ -182,7 +182,9 @@ export class Editor {
   begin(battle?: Battle) {
     this.end()
     this.sections.forEach((el,i) => {
-      el.querySelector('span')!.textContent = sectionName(groups[i].name)
+      const caption = el.querySelector('span')!
+      caption.textContent = sectionName(groups[i].name)
+      caption.dataset.used = t('used')
     })
     this.battle = battle
     this.current = {...DEFAULT}
@@ -226,7 +228,7 @@ export class Editor {
     this.active = items[0]
     this.sections.forEach((el,i) => el.setAttribute('aria-pressed',String(category===i)))
     const tabs = pages.map(({name,paint},i) =>
-      `<button data-page="${i}" data-used="${t('used')}" aria-pressed="${page===i}">
+      `<button data-page="${i}" aria-pressed="${page===i}">
         ${paint ? `<i data-patch="${paint}"></i>` : ''}${sectionName(name)}</button>`
     ).join('')
     const head = `<div class="subs">${tabs}</div>`
@@ -282,14 +284,15 @@ export class Editor {
     if (!this.match || !this.active) return
     const used = this.match.breaks[this.side]
     const remaining = this.match.remaining(this.side)
-    const page = shapePage.get(this.active)
+    const group = shapeGroup.get(this.active)
     const available = canBreak(used,this.active)
-    const state = !remaining ? 'empty' : !page ? 'unavailable' : available ? 'ready' : 'spent'
-    const caption = t(state==='spent' ? 'spent' : state==='empty' ? 'exhausted' : 'limit')
+    const state = !remaining ? 'empty' : !group ? 'unavailable' : available ? 'ready' : 'spent'
+    const last = used.length===1 && shapeGroup.get(used[0])==='body' ? 'faceOnly' : 'bodyOnly'
+    const caption = t(!remaining ? 'exhausted' : remaining===1 && !available ? last : 'limit')
     const item = label(this.active)[0]
-    const title = !remaining ? t('noUses') : !page ? t('shapesOnly') :
+    const title = !remaining ? t('noUses') :
       available ? localized(item+'を限界突破','Limit Break · '+item) :
-        localized(page.name+'では使用済み','Already used in '+sectionName(page.name))
+      remaining===1 ? t(last) : t('shapesOnly')
     const captionEl = this.skill.querySelector('span')!
     const disabled = !this.ready || !available
     if (this.skill.disabled!==disabled) this.skill.disabled = disabled
@@ -299,12 +302,12 @@ export class Editor {
     if (this.skill.title!==title) this.skill.title = title
     const description = title+localized('　残り'+remaining+'回',', '+remaining+' left')
     if (this.skill.getAttribute('aria-label')!==description) this.skill.setAttribute('aria-label',description)
-    this.pages.forEach((button,i) => {
-      const tab = groups[this.category].pages[i]
-      const spent = used.some(k => shapePage.get(k)===tab)
+    this.sections.forEach((button,i) => {
+      const category = groups[i]
+      const spent = used.some(k => shapeGroup.get(k)===category.icon)
       if (button.classList.contains('spent')!==spent) {
         button.classList.toggle('spent',spent)
-        if (spent) button.setAttribute('aria-label',sectionName(tab.name)+' · '+t('used'))
+        if (spent) button.setAttribute('aria-label',sectionName(category.name)+' · '+t('used'))
         else button.removeAttribute('aria-label')
       }
     })

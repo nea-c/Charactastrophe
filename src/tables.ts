@@ -1,9 +1,12 @@
+import { validName } from './identity'
+
 export const CAPACITY = 10
 export const TABLE_COUNT = CAPACITY/2
 
 export interface Member {
   id: string
   number: number
+  name: string
   watching: string
 }
 
@@ -29,15 +32,15 @@ const empty = (): Table => ({seats:[],game:'',finished:false})
 export const findTable = (board: Board, id: string) => board.tables.find(t => t.seats.includes(id))
 export const member = (board: Board, id: string) => board.members.find(p => p.id===id)
 
-export function newBoard(id: string): Board {
-  return {members:[{id,number:1,watching:''}],tables:Array.from({length:TABLE_COUNT},empty)}
+export function newBoard(id: string, name: string): Board {
+  return {members:[{id,name,number:1,watching:''}],tables:Array.from({length:TABLE_COUNT},empty)}
 }
 
-export function admit(board: Board, id: string) {
-  if (member(board,id) || board.members.length>=CAPACITY) return false
+export function admit(board: Board, id: string, name: string) {
+  if (!validName(name) || member(board,id) || board.members.length>=CAPACITY) return false
   let number = 1
   while (board.members.some(p => p.number===number)) number++
-  board.members.push({id,number,watching:''})
+  board.members.push({id,name,number,watching:''})
   return true
 }
 
@@ -104,7 +107,7 @@ export function validBoard(board: Board, from: string) {
     board.tables.length!==TABLE_COUNT) return false
   const ids = new Set<string>(), numbers = new Set<number>()
   for (const player of board.members) {
-    if (!player || !validId(player.id) || ids.has(player.id) ||
+    if (!player || !validId(player.id) || !validName(player.name) || ids.has(player.id) ||
       !Number.isInteger(player.number) || player.number<1 || player.number>CAPACITY ||
       numbers.has(player.number) || typeof player.watching!=='string') return false
     ids.add(player.id)

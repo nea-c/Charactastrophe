@@ -12,7 +12,8 @@ interface Events {
 type Data = {kind:'duel' | 'screen', game:string, data:string}
 type Envelope =
   | {kind:'board', since:number, revision:number, board:Board}
-  | {kind:'join' | 'leave' | 'full' | 'here'}
+  | {kind:'join', name:string}
+  | {kind:'leave' | 'full' | 'here'}
   | {kind:'request', request:Request}
   | {kind:'route', to:string, packet:Data}
   | {kind:'via', from:string, packet:Data}
@@ -25,7 +26,7 @@ let closing: Promise<void> = Promise.resolve()
 // the next member can take over without restarting the other tables.
 export class CustomRoom {
   private id = ''
-  private board = newBoard('')
+  private board: Board
   private since = Date.now()
   private revision = 0
   private ready = false
@@ -37,7 +38,9 @@ export class CustomRoom {
   private post: (packet: Envelope, to?: string) => void = () => {}
   private leave: () => Promise<void> = async () => {}
 
-  constructor(private events: Events) {}
+  constructor(private name: string, private events: Events) {
+    this.board = newBoard('',name)
+  }
 
   private get leader() {
     return this.board.members[0].id
@@ -49,7 +52,7 @@ export class CustomRoom {
       await closing
       if (this.closed) return
       this.id = selfId
-      this.board = newBoard(selfId)
+      this.board = newBoard(selfId,this.name)
       const room = joinRoom(peerConfig(),'room-'+word.trim().toLowerCase())
       const [send,listen] = room.makeAction<string>('tables')
       this.post = (packet,to) => {
@@ -102,7 +105,7 @@ export class CustomRoom {
       if (Date.now()-stamp>quietLimit) this.remove(peer)
     }
     if (this.leader===this.id) this.announce()
-    else this.post({kind:member(this.board,this.id) ? 'here' : 'join'},this.leader)
+    else this.post(member(this.board,this.id) ? {kind:'here'} : {kind:'join',name:this.name},this.leader)
   }
 
   private announce(to?: string) {
@@ -124,7 +127,7 @@ export class CustomRoom {
     } else if (peer===this.leader) {
       depart(this.board,peer)
       if (!member(this.board,this.id)) {
-        this.board = newBoard(this.id)
+        this.board = newBoard(this.id,this.name)
         this.since = Date.now()
       }
       // On takeover give all remaining clients time to report in.
@@ -160,7 +163,7 @@ export class CustomRoom {
         this.since = since
         this.revision = revision
         if (!member(board,this.id)) {
-          this.post({kind:'join'},from)
+          this.post({kind:'join',name:this.name},from)
           if (wanted>=0) this.post({kind:'request',request:{action:'sit',table:wanted}},from)
         } else this.display()
         return
@@ -169,7 +172,7 @@ export class CustomRoom {
         if (this.leader!==this.id) return
         if (member(this.board,from)) this.announce(from)
         else if (this.board.members.length>=CAPACITY) this.post({kind:'full'},from)
-        else if (admit(this.board,from)) this.publish()
+        else if (admit(this.board,from,packet.name)) this.publish()
         return
       case 'full':
         if (from===this.leader && !member(this.board,this.id)) this.fail('roomFull')

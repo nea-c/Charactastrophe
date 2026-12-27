@@ -1,6 +1,7 @@
 import type { Battle } from './battle'
 import { by, type Editor } from './editor'
 import { t } from './i18n'
+import type { Identity } from './identity'
 import type { Match, Side } from './match'
 import { CustomRoom } from './room'
 import { playerName, prepareRoom, showTables, tableName, watchControls } from './room-ui'
@@ -9,7 +10,7 @@ import { findTable, member, type Board, type Request } from './tables'
 
 type Frame = NonNullable<ReturnType<typeof readFrame>>
 interface Events {
-  pair: (host: boolean, name: string, send: (data: string) => void) => Battle
+  pair: (host: boolean, table: string, rival: string, send: (data: string) => void) => Battle
   back: (interrupted: boolean) => void
   watch: (frame: Frame, side: Side, fresh: boolean, names: string[]) => void
   failed: (reason: 'roomFull' | 'lost') => void
@@ -31,10 +32,17 @@ export class Club {
   private lastSent = 0
   private returning = false
 
-  constructor(word: string, private editor: Editor, private events: Events) {
+  constructor(word: string, identity: Identity, private editor: Editor, private events: Events) {
     prepareRoom(word)
-    this.room = new CustomRoom({
-      changed: (board,id) => this.changed(board,id),
+    this.room = new CustomRoom(identity.name,{
+      changed: (board,id) => {
+        // Mask every view, including the spectator's controls and result.
+        // Keep the original roster intact in case we become the coordinator.
+        const visible = identity.streamer ? {
+          ...board, members:board.members.map(p => p.id===id ? p : {...p,name:''})
+        } : board
+        this.changed(visible,id)
+      },
       duel: data => this.battle?.message(data),
       screen: (from,data) => this.receive(from,data),
       failed: events.failed
@@ -58,8 +66,9 @@ export class Club {
         this.finished = false
         this.match = undefined
         const name = tableName(board.tables.indexOf(table))
+        const rival = playerName(board,table.seats[this.host ? 1 : 0])
         const token = table.game
-        this.battle = this.events.pair(this.host,name,data => this.room.duel(token,data))
+        this.battle = this.events.pair(this.host,name,rival,data => this.room.duel(token,data))
       }
       // Nothing is streamed for a table with no spectators.
       const spectators = board.members.some(p => p.watching===id)

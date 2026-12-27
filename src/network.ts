@@ -1,4 +1,5 @@
 import type { Room } from 'trystero/mqtt'
+import { validName } from './identity'
 
 export type Mode = 'quick' | 'local'
 export interface Link {
@@ -6,7 +7,7 @@ export interface Link {
   close: () => void
 }
 interface Events {
-  connected: (host: boolean) => void
+  connected: (host: boolean, name: string) => void
   received: (msg: string) => void
   disconnected: () => void
 }
@@ -14,9 +15,10 @@ interface Events {
 type Packet = {
   kind: 'hello' | 'offer' | 'accept' | 'paired' | 'busy' | 'bye' | 'pulse' | 'data'
   data?: string
+  name?: string
 }
 
-const appId = 'face-tug-p2p-3d-v9'
+const appId = 'face-tug-p2p-3d-v10'
 
 export function peerConfig() {
   // Trystero closes the channel and the peer in succession. Allow the web
@@ -53,7 +55,7 @@ export function peerConfig() {
   return {appId, rtcPolyfill:GamePeer}
 }
 
-export function connect(mode: Mode, word: string, events: Events): Link {
+export function connect(mode: Mode, word: string, name: string, events: Events): Link {
   const key = word.trim().toLowerCase()
   let id = Array.from(crypto.getRandomValues(new Uint32Array(4)),n => n.toString(36)).join('')
   let partner = ''
@@ -66,11 +68,11 @@ export function connect(mode: Mode, word: string, events: Events): Link {
   let channel: BroadcastChannel | undefined
   let post: (msg: Packet,to?: string) => void = () => {}
 
-  function link(peer: string) {
+  function link(peer: string, opponent: string) {
     partner = peer
     reserved = ''
     seen = performance.now()
-    events.connected(id < peer)
+    events.connected(id < peer,opponent)
   }
 
   function receive(msg: Packet, from: string) {
@@ -84,7 +86,7 @@ export function connect(mode: Mode, word: string, events: Events): Link {
       seen = now
       if (msg.kind === 'data' && typeof msg.data === 'string') events.received(msg.data)
       if (msg.kind === 'bye') breakLink()
-      if (msg.kind === 'accept' && id < from) post({kind:'paired'},from)
+      if (msg.kind === 'accept' && id < from) post({kind:'paired',name},from)
       return
     }
     if (reserved && now > expires) reserved = ''
@@ -99,12 +101,12 @@ export function connect(mode: Mode, word: string, events: Events): Link {
     } else if (msg.kind === 'offer' && from < id) {
       reserved = from
       expires = now+2800
-      post({kind:'accept'},from)
-    } else if (msg.kind === 'accept' && reserved === from && id < from) {
-      post({kind:'paired'},from)
-      link(from)
-    } else if (msg.kind === 'paired' && reserved === from && from < id) {
-      link(from)
+      post({kind:'accept',name},from)
+    } else if (msg.kind === 'accept' && reserved === from && id < from && validName(msg.name)) {
+      post({kind:'paired',name},from)
+      link(from,msg.name)
+    } else if (msg.kind === 'paired' && reserved === from && from < id && validName(msg.name)) {
+      link(from,msg.name)
     } else if ((msg.kind === 'busy' || msg.kind === 'bye') && reserved === from) {
       reserved = ''
     }

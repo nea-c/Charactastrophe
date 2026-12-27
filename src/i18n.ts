@@ -41,14 +41,14 @@ const messages = {
   photosHelp: ['試合後は両者の目標を公開。1分、2分、完成時の姿を見比べられます。「Xにポスト」でコピーした完成顔は投稿欄に貼り付けられます。', 'Compare all three snapshots. Post on X copies the final portrait so you can paste it into your post.'],
   controlsTab: ['操作方法', 'Controls'],
   editHeading: ['部位を選んで調整', 'Choose a feature'],
-  editHelp: ['体格と顔はスライダーで、髪型とヒゲは一覧から。「色・質感」で髪や服の色、発光も変えられます。', 'Use sliders for Body and Face. Pick hair and beards from the gallery. Change dyes and glow in Colors.'],
+  editHelp: ['体格と顔はスライダーで調整し、髪型とヒゲは一覧から選びます。色は外の輪で色相、内側の四角で鮮やかさと明るさを変えられます。', 'Use sliders for Body and Face. Choose hair and beards from the gallery. Pick a hue on the ring, then adjust saturation and brightness in the square.'],
   rivalHeading: ['赤い印は相手の操作', 'Red marks show rival edits'],
   rivalHelp: ['同時に動かしたスライダーは2人の中間の値に。髪型・ヒゲ・色は、最後に選んだ方が反映されます。', 'Shared sliders average both inputs. For hair, beards and colors, the last pick wins.'],
   cameraHeading: ['角度と大きさを変える', 'Move the camera'],
   cameraHelp: ['横ドラッグで回転、縦ドラッグで上下移動。ホイールやピンチで拡大・縮小できます。', 'Drag sideways to rotate or up and down to pan. Scroll or pinch to zoom.'],
   limitTab: ['限界突破', 'Limit Break'],
-  usesHeading: ['1人5回、各タブで1回', 'Five uses, one per tab'],
-  usesHelp: ['体格に2回、顔に3回。各タブで1か所ずつ選べます。例えば「全身・脚」で首の長さを選ぶと、身長や脚には使えません。', 'Pick one feature in each of the two Body tabs and three Face tabs. For example, choosing Neck Length uses up the Body & Legs tab.'],
+  usesHeading: ['体格と顔で1回ずつ', 'Once for Body, once for Face'],
+  usesHelp: ['1人2回。使う順番は自由です。例えば「首の長さ」で使うと体格に「済」がつき、残りの1回は顔に使えます。', 'Each player gets two uses in any order. If you choose Neck Length, Body is marked as used. Your other use is for Face.'],
   extendHeading: ['目標が−100か200に変化', 'Your target jumps to −100 or 200'],
   extendHelp: ['項目名を選んで「限界突破」を押すと、自分の目標が変化。広がったゲージは最後まで2人とも動かせます。', 'Pick a feature, then press Limit Break. Only your target changes. Both players can use the wider slider until the end.'],
   doubleHeading: ['ゲージを動かして最大2倍', 'Move the slider for up to 2×'],
@@ -57,7 +57,7 @@ const messages = {
   startHeading: ['CPUと対戦', 'Play vs. CPU'],
   startHelp: ['強さを選んで「CPUと対戦」を押します。', 'Choose a difficulty and select Play vs. CPU.'],
   quickHeading: ['クイックマッチ', 'Quick Match'],
-  quickHelp: ['オンラインで対戦相手を自動で探します。', 'Find an opponent online automatically.'],
+  quickHelp: ['ニックネームを入力して「クイックマッチ」を押すと、自動で対戦相手を探します。「配信者モード」で対戦中やルームの相手の名前を隠せます。', 'Enter a nickname and choose Quick Match to find an opponent. Streamer Mode hides other players’ names in matches and rooms.'],
   friendHeading: ['カスタムルーム', 'Custom Room'],
   friendHelp: ['同じ合言葉で最大10人が入室。対戦台に2人が参加すると試合が始まります。観戦中はどちらの視点でも見られます。', 'Up to 10 players can enter with the same code. Join the same table to play, or watch a match and switch between both players’ views.'],
   language: ['言語', 'Language'],
@@ -67,6 +67,11 @@ const messages = {
   hard: ['むずかしい', 'Hard'],
   cpu: ['CPUと対戦', 'Play vs. CPU'],
   online: ['通信対戦', 'Multiplayer'],
+  nickname: ['ニックネーム', 'Nickname'],
+  required: ['入力必須', 'Required'],
+  enterName: ['ニックネームを入力してください', 'Enter a nickname to play online.'],
+  streamer: ['配信者モード', 'Streamer Mode'],
+  hideNames: ['相手の名前を隠す', 'Hide other names'],
   quick: ['クイックマッチ', 'Quick Match'],
   roomCode: ['合言葉', 'Room Code'],
   join: ['入室', 'Enter'],
@@ -136,7 +141,8 @@ const messages = {
   accept: ['再戦を受ける', 'Accept'],
   departed: ['相手が退出しました', 'Rival Left'],
   waitingRematch: ['相手を待っています', 'Waiting…'],
-  spent: ['突破済', 'Used'],
+  faceOnly: ['顔のみ', 'Face only'],
+  bodyOnly: ['体格のみ', 'Body only'],
   used: ['済', 'Used'],
   exhausted: ['使用済', 'All Used'],
   noUses: ['限界突破を使い切りました', 'No Limit Breaks left'],
@@ -146,8 +152,7 @@ const messages = {
   bothBreak: ['両者が突破', 'Both Used'],
   clash: ['同時操作', 'Both'],
   hue: ['色相', 'Hue'],
-  sv: ['彩度と明るさ', 'Saturation and brightness'],
-  swatches: ['色見本', 'Color swatches']
+  sv: ['彩度と明るさ', 'Saturation and brightness']
 } as const
 
 export type Message = keyof typeof messages
@@ -175,6 +180,7 @@ export function applyLanguage(next: Language, remember = false) {
     el.setAttribute('aria-pressed',String(el.dataset.language===next))
   }
   document.querySelector<HTMLInputElement>('#room-input')!.placeholder = t('roomCode')
+  document.querySelector<HTMLInputElement>('#nickname')!.placeholder = t('required')
 }
 
 const englishSections: Record<string,string> = {

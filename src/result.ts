@@ -1,10 +1,9 @@
-import { BREAK_COUNT, canBreak, Match, PHOTO_COUNT, type Breaks, type Side } from './match'
+import { breakCount, CURRENT_RULES, canBreak, Match, PHOTO_COUNT, type Breaks, type Side } from './match'
 import { bounded, DEFAULT, isPaint, keys, paints } from './types'
 
-// Version 1 stores the original seed, whose view this is, both players' limit
-// breaks and the three figures. A room code or a peer identifier is never needed.
-const VERSION = 1
-const maxBreaks = 2*BREAK_COUNT
+// The header records how to reconstruct both targets from the seed. No room
+// code, nickname or peer identifier is part of the URL.
+const maxBreaks = 2*Math.max(breakCount(1),breakCount(CURRENT_RULES))
 const maxFrame = keys.length + 2*paints.length + maxBreaks
 const MAX_LENGTH = Math.ceil((7+maxBreaks+PHOTO_COUNT*maxFrame)*4/3)
 
@@ -14,7 +13,7 @@ function base64url(data: number[]) {
 
 export function encodeResult(match: Match, side: Side) {
   const { seed, breaks, snapshots, figure, opened } = match
-  const bytes = [VERSION*2+side,seed>>>24,seed>>>16&255,seed>>>8&255,seed&255]
+  const bytes = [match.rules*2+side,seed>>>24,seed>>>16&255,seed>>>8&255,seed&255]
   for (const list of breaks) {
     bytes.push(list.length,...list.map(key => keys.indexOf(key)))
   }
@@ -39,16 +38,17 @@ export function decodeResult(code: string | null) {
       return data.charCodeAt(i++)
     }
     const header = read()
-    if ((header>>1)!==VERSION) return
+    const rules = header>>1
+    if (rules!==1 && rules!==CURRENT_RULES) return
     const side = (header&1) as Side
-    const match = new Match(read()*0x1000000+read()*0x10000+read()*256+read())
+    const match = new Match(read()*0x1000000+read()*0x10000+read()*256+read(),rules)
     const breaks: Breaks = [[],[]]
     for (const list of breaks) {
       const count = read()
-      if (count>BREAK_COUNT) return
+      if (count>breakCount(rules)) return
       for (let j=0; j<count; j++) {
         const key = keys[read()]
-        if (!key || !canBreak(list,key)) return
+        if (!key || !canBreak(list,key,rules)) return
         list.push(key)
       }
     }

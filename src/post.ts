@@ -7,8 +7,8 @@ import type { Figure } from './types'
 export function preparePost(scene: Portraits, final: Figure, code: string, verdict: string) {
   const intent = new URL('https://x.com/intent/tweet')
   intent.searchParams.set('text',localized(
-    '2人で3分間、同じキャラを作った結果は……'+verdict+'！\n#キャラクリバトル',
-    verdict+'! Here’s the avatar we made together in 3 minutes.\n#AvatarClash'
+    '熾烈なキャラクリバトルの結果は……'+verdict+'！\n#キャラクリバトル',
+    'Three minutes, two rivals, one avatar. The result… '+verdict+'!\n#AvatarClash'
   ))
   intent.searchParams.set('url',resultUrl(code))
   const button = by<HTMLButtonElement>('#btn-post')

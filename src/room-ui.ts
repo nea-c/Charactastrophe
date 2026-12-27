@@ -2,8 +2,21 @@ import { all, by } from './editor'
 import { localized, t } from './i18n'
 import { CAPACITY, TABLE_COUNT, findTable, member, type Board, type Request, type Table } from './tables'
 
-const number = (board: Board, id: string) => member(board,id)?.number
-export const playerName = (board: Board, id: string) => number(board,id)+'P'
+export function playerName(board: Board, id: string) {
+  const p = member(board,id)!
+  const number = p.number+'P'
+  if (!p.name) return number
+  const duplicate = board.members.some(other => other.id!==id && other.name===p.name)
+  return duplicate ? number+' '+p.name : p.name
+}
+
+export function namedText(el: HTMLElement, name: string, suffix: string, prefix = '') {
+  const text = document.createElement('bdi')
+  text.className = 'screen-name'
+  text.textContent = name
+  el.replaceChildren(prefix,text,suffix)
+}
+
 export const tableName = (i: number) => localized((i+1)+'番台','Table '+(i+1))
 
 export function prepareRoom(code: string) {
@@ -29,7 +42,7 @@ export function prepareRoom(code: string) {
     </li>`).join('')
 }
 
-// All displayed seats use small, stable room numbers, never network IDs.
+// A player keeps the same number when switching between seats and watching.
 export function showTables(board: Board, id: string, request: (req: Request) => void) {
   const own = findTable(board,id)
   const watched = member(board,id)?.watching
@@ -49,7 +62,8 @@ export function showTables(board: Board, id: string, request: (req: Request) => 
       const player = table.seats[j]
       el.classList.toggle('vacant',!player)
       el.classList.toggle('self',player===id)
-      el.textContent = player ? playerName(board,player) : t('vacant')
+      if (player) namedText(el,playerName(board,player),'')
+      else el.textContent = t('vacant')
       if (player===id) {
         const me = document.createElement('small')
         me.textContent = t('me')
@@ -75,14 +89,21 @@ export function showTables(board: Board, id: string, request: (req: Request) => 
     const table = findTable(board,p.watching || p.id)
     row.classList.toggle('self',p.id===id)
     row.classList.toggle('playing',!!table?.game && !p.watching)
-    const name = document.createElement('b')
-    name.textContent = playerName(board,p.id)
-    const me = document.createElement('span')
-    me.textContent = p.id===id ? t('me') : ''
+    const number = document.createElement('b')
+    number.textContent = p.number+'P'
+    const name = document.createElement('bdi')
+    name.className = 'screen-name'
+    name.textContent = p.name
+    row.append(number,name)
+    if (p.id===id) {
+      const me = document.createElement('span')
+      me.textContent = t('me')
+      row.append(me)
+    }
     const state = document.createElement('span')
     state.textContent = table ? tableName(board.tables.indexOf(table))+' '+
       t(p.watching ? 'watching' : table.finished ? 'finished' : table.game ? 'playing' : 'standby') : t('standby')
-    row.append(name,me,state)
+    row.append(state)
     return row
   }))
 }
@@ -93,7 +114,7 @@ export function watchControls(board: Board, table: Table, id: string, request: (
   all('[data-watch-side]').forEach((el,i) => {
     const player = table.seats[i]
     const name = playerName(board,player)
-    el.textContent = localized(name+'視点',name+' View')
+    namedText(el,name,localized('視点',' View'))
     el.setAttribute('aria-pressed',String(id===player))
     el.onclick = () => request({action:'watch',player})
   })

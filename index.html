@@ -96,6 +96,15 @@
               </div>
               <button class="play" id="btn-cpu" data-mode="cpu" disabled data-text="cpu">CPUと対戦</button>
               <div class="menu-label" data-text="online">通信対戦</div>
+              <div class="identity">
+                <label for="nickname" data-text="nickname">ニックネーム</label>
+                <input id="nickname" placeholder="入力必須" required autocomplete="off" spellcheck="false" dir="auto">
+              </div>
+              <label class="streamer">
+                <input id="streamer" type="checkbox" data-aria="streamer" aria-label="配信者モード" aria-describedby="streamer-help">
+                <span data-text="streamer">配信者モード</span>
+                <small id="streamer-help" data-text="hideNames">相手の名前を隠す</small>
+              </label>
               <button class="match" id="btn-quick" data-mode="quick" disabled data-text="quick">クイックマッチ</button>
               <form class="room" id="room-form" novalidate>
                 <label for="room-input" data-text="roomCode">合言葉</label>
@@ -271,7 +280,7 @@
           <nav class="views" aria-label="限界突破と視点" data-aria="views">
             <button id="break-limit" disabled aria-label="限界突破" data-aria="limit">
               <svg class="mon" aria-hidden="true"><use href="#crest"/></svg>
-              <span data-text="limit">限界突破</span><b><small data-text="stock">残</small><i id="breaks-left">5</i></b>
+              <span data-text="limit">限界突破</span><b><small data-text="stock">残</small><i id="breaks-left">2</i></b>
             </button>
             <div id="watch-bar" hidden>
               <b id="watch-title"></b>
@@ -311,7 +320,7 @@
             <div id="moments" role="group" aria-labelledby="history-title"></div>
           </div>
           <div class="result-actions">
-            <button class="match" id="btn-post" aria-describedby="post-hint">
+            <button class="match" id="btn-post" hidden disabled aria-describedby="post-hint">
               <span data-text="post">Xにポスト</span><small id="post-hint" hidden></small>
             </button>
             <button class="play" id="btn-rematch" data-text="rematch">再戦</button>

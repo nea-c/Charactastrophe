@@ -1,16 +1,9 @@
-import { fromHSV, hex, hsv, pack, palette, rgb } from './palette'
+import { fromHSV, hex, hsv, rgb } from './palette'
 import type { Paint } from './types'
 import { label, t } from './i18n'
 import { sound } from './sound'
 
 export function paintMarkup(key: Paint) {
-  const tiles = palette[key].map(color =>
-    `<button class="chip" data-pick="${color}" style="--chip:${hex(color)}" aria-label="${hex(color)}"></button>`
-  ).join('')
-  const fields = ['R','G','B'].map((name,i) =>
-    `<label><span>${name}</span><input type="number" data-rgb="${i}" aria-label="${name}"
-      min="0" max="255" inputmode="numeric" autocomplete="off"></label>`
-  ).join('')
   return `<div class="dye" data-key="${key}">
     <div class="painter">
       <div class="ring" aria-label="${t('hue')}" tabindex="0">
@@ -20,10 +13,14 @@ export function paintMarkup(key: Paint) {
       <div class="channels">
         <div class="color-label"><span>${label(key)[0]}</span></div>
         <div class="sample"><span class="flag"></span></div>
-        ${fields}
+        <span class="color-code"></span>
+        <dl class="rgb-values">
+          <dt>R</dt><dd data-rgb="0"></dd>
+          <dt>G</dt><dd data-rgb="1"></dd>
+          <dt>B</dt><dd data-rgb="2"></dd>
+        </dl>
       </div>
     </div>
-    <div class="palette" role="group" aria-label="${t('swatches')}">${tiles}</div>
   </div>`
 }
 
@@ -32,7 +29,8 @@ export class Picker {
   private root: HTMLElement
   private ring: HTMLElement
   private square: HTMLElement
-  private fields: HTMLInputElement[]
+  private fields: HTMLElement[]
+  private code: HTMLElement
   private hue = 0
   private sat = 0
   private bright = 0
@@ -49,28 +47,8 @@ export class Picker {
     this.root = root
     this.ring = root.querySelector('.ring')!
     this.square = root.querySelector('.sv')!
-    this.fields = Array.from(root.querySelectorAll('input'))
-    for (const tile of root.querySelectorAll<HTMLButtonElement>('.chip')) {
-      tile.onclick = () => {
-        if (!enabled()) return
-        sound.select(true)
-        this.apply(Number(tile.dataset.pick),false)
-      }
-    }
-    for (const field of this.fields) {
-      field.onfocus = () => field.select()
-      field.oninput = () => {
-        if (!enabled() || field.value==='') return
-        const values = rgb(this.color)
-        const val = Math.max(0,Math.min(255,Math.round(field.valueAsNumber)))
-        if (!Number.isFinite(val)) return
-        if (field.valueAsNumber!==val) field.value = String(val)
-        values[Number(field.dataset.rgb)] = val
-        this.apply(pack(values[0],values[1],values[2]),false)
-      }
-      field.onblur = () => { field.value = String(rgb(this.color)[Number(field.dataset.rgb)]) }
-      field.onkeydown = e => { if (e.key==='Enter') field.blur() }
-    }
+    this.fields = Array.from(root.querySelectorAll('[data-rgb]'))
+    this.code = root.querySelector('.color-code')!
 
     const stop = (e: PointerEvent) => {
       if (e.pointerId!==this.drag) return
@@ -142,12 +120,8 @@ export class Picker {
     if (color===this.color) return
     this.color = color
     this.root.style.setProperty('--selected-color',hex(color))
+    this.code.textContent = hex(color)
     const values = rgb(color)
-    this.fields.forEach((field,i) => {
-      if (field!==document.activeElement) field.value = String(values[i])
-    })
-    this.root.querySelectorAll<HTMLButtonElement>('.chip').forEach(el => {
-      el.setAttribute('aria-pressed',String(Number(el.dataset.pick)===color))
-    })
+    this.fields.forEach((field,i) => { field.textContent = String(values[i]) })
   }
 }

@@ -9,7 +9,7 @@ import { bounded, isKey, keys, shapePage, type Key, type Difficulty, type Figure
 const MATCH_FOUND_MS = 3000
 
 interface Events {
-  connected: () => void
+  connected: (opponent?: string) => void
   start: (match: Match, side: Side) => void
   observe: (goal: Match['figure']) => Sight
   time: (elapsed: number) => void
@@ -114,14 +114,14 @@ export class Battle {
 
   constructor(private events: Events, private difficulty?: Difficulty) {}
 
-  open(mode: Mode | 'cpu', word: string) {
+  open(mode: Mode | 'cpu', word: string, name: string) {
     if (mode === 'cpu') {
       this.events.connected()
       this.newRound()
       return
     }
-    this.link = connect(mode,word,{
-      connected: host => this.paired(host),
+    this.link = connect(mode,word,name,{
+      connected: (host,opponent) => this.paired(host,opponent),
       received: message => this.message(message),
       disconnected: () => {
         this.close()
@@ -135,9 +135,9 @@ export class Battle {
     this.paired(host)
   }
 
-  private paired(host: boolean) {
+  private paired(host: boolean, opponent?: string) {
     this.side = host ? 0 : 1
-    this.events.connected()
+    this.events.connected(opponent)
     if (host) {
       this.foundUntil = performance.now()+MATCH_FOUND_MS
       this.syncClocks()

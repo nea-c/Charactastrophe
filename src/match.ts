@@ -1,10 +1,14 @@
-import { DEFAULT, bounded, excess, finishes, isChoice, isPaint, isStep, keys, limit, paints, shapeKeys, shapePage, shaved, type Figure, type Key } from './types'
-import { pack, palette, rgb } from './palette'
+import { DEFAULT, bounded, excess, finishes, isChoice, isPaint, isStep, keys, limit, paints, shapeKeys, shapeGroup, shapePage, shaved, type Figure, type Key } from './types'
+import { pack, rgb } from './palette'
+import { previousDyes } from './result-v1'
 
 export const MATCH_MS = 180_000
 export const READY_MS = 3000
-// Each of the five shaping tabs has one use per player.
-export const BREAK_COUNT = new Set(shapePage.values()).size
+export type Rules = 1 | 2
+export const CURRENT_RULES = 2
+export const BREAK_COUNT = new Set(shapeGroup.values()).size
+const OLD_BREAK_COUNT = new Set(shapePage.values()).size
+export const breakCount = (rules: Rules) => rules===1 ? OLD_BREAK_COUNT : BREAK_COUNT
 export const PHOTO_MS = 60_000
 export const PHOTO_COUNT = MATCH_MS / PHOTO_MS
 export type Side = 0 | 1
@@ -16,9 +20,10 @@ export interface Input {
 export type Command = Input | { action:'break', key:Key }
 export type Breaks = [Key[],Key[]]
 
-export function canBreak(used: readonly Key[], key: Key) {
-  const page = shapePage.get(key)
-  return !!page && used.length<BREAK_COUNT && !used.some(k => shapePage.get(k)===page)
+export function canBreak(used: readonly Key[], key: Key, rules: Rules = CURRENT_RULES) {
+  const groups = rules===1 ? shapePage : shapeGroup
+  const slot = groups.get(key)
+  return !!slot && !used.some(k => groups.get(k)===slot)
 }
 
 const factor: Partial<Record<Key,number>> = {
@@ -73,7 +78,7 @@ export function randomSeries(seed: number) {
   }
 }
 
-export function targets(seed: number): [Figure,Figure] {
+export function targets(seed: number, rules: Rules = CURRENT_RULES): [Figure,Figure] {
   const random = randomSeries(seed)
   const pick = <T>(options: readonly T[]) => options[Math.floor(random()*options.length)]
   const a = {...DEFAULT}, b = {...DEFAULT}
@@ -105,10 +110,24 @@ export function targets(seed: number): [Figure,Figure] {
   const shine = 13+Math.round(random()*14)
   a.gloss += shine
   b.gloss -= shine
+  // Sample the full RGB space. Keep both goals equally far from the starting
+  // colour in the scoring system and visibly distinct from each other.
+  const dye = (start: number, other?: number) => {
+    let color: number
+    do {
+      color = Math.floor(random()*0x1000000)
+    } while (colorGap(color,start)<100 || (other!==undefined && colorGap(color,other)<=100))
+    return color
+  }
   for (const key of ['hairColor','beardColor','shirt','pants'] as const) {
-    const pool = palette[key].filter(c => colorGap(c,DEFAULT[key]) >= 100)
-    a[key] = pick(pool)
-    b[key] = pick(pool.filter(c => colorGap(c,a[key])>100))
+    if (rules===1) {
+      const pool = previousDyes[key].filter(c => colorGap(c,DEFAULT[key])>=100)
+      a[key] = pick(pool)
+      b[key] = pick(pool.filter(c => colorGap(c,a[key])>100))
+    } else {
+      a[key] = dye(DEFAULT[key])
+      b[key] = dye(DEFAULT[key],a[key])
+    }
   }
   // When a special finish is present, both players have the same amount to change.
   for (const effect of [0,1] as const) {
@@ -133,8 +152,8 @@ export class Match {
   readonly breaks: Breaks = [[],[]]
   readonly inputs: [Input,Input] = [{key:null,value:0},{key:null,value:0}]
 
-  constructor(readonly seed: number) {
-    this.original = targets(seed)
+  constructor(readonly seed: number, readonly rules: Rules = CURRENT_RULES) {
+    this.original = targets(seed,rules)
     this.goal = [{...this.original[0]},{...this.original[1]}]
   }
 
@@ -147,11 +166,11 @@ export class Match {
   }
 
   remaining(side: Side) {
-    return BREAK_COUNT-this.breaks[side].length
+    return breakCount(this.rules)-this.breaks[side].length
   }
 
   private addBreak(side: Side, key: Key) {
-    if (!canBreak(this.breaks[side],key)) return
+    if (!canBreak(this.breaks[side],key,this.rules)) return
     this.breaks[side].push(key)
     this.opened.add(key)
     this.goal[side][key] = this.original[side][key]>50 ? 200 : -100

@@ -1,5 +1,5 @@
 import { bounded, isChoice, isPaint, isStep, keys, limit, shaved, type Difficulty, type Figure, type Key } from './types'
-import { hsv, palette, rgb, pack } from './palette'
+import { fromHSV, hsv, pack } from './palette'
 import { BREAK_COUNT, canBreak, MATCH_MS, type Input } from './match'
 
 export const width = 112
@@ -320,16 +320,22 @@ export class Cpu {
     }
     if (isPaint(key)) {
       const color = tint(ref,key)
-      const [r,g,b] = rgb(color)
-      const [h,s] = hsv(color)
-      const guess = (item: number) => {
-        const [a,d,c] = rgb(item)
-        const [hue,sat] = hsv(item)
-        const angle = Math.abs(hue-h)
-        return Math.hypot(r-a,g-d,b-c)+Math.min(angle,360-angle)*Math.min(s,sat)*2
+      // Estimate from the pixels under the current light, then try nearby
+      // levels of brightness, saturation and hue in the 3D preview.
+      const [h,s,v] = hsv(color)
+      const clamp = (n: number) => Math.max(0,Math.min(1,n))
+      const guesses = new Set([color])
+      const offsets = [
+        [0,0,.16],[0,0,-.16],[0,.18,0],[0,-.18,0],
+        [0,.16,.24],[0,-.15,-.24],[12,0,.1],[-12,0,.1],
+        [0,0,.32],[0,0,-.32],[0,.26,-.2],[0,-.26,.2],
+        [16,.14,0],[-16,.14,0],[7,0,-.08],[-7,0,-.08],
+        [0,.1,.08],[0,-.1,-.08],[0,0,-.06]
+      ]
+      for (const [dh,ds,dv] of offsets) {
+        guesses.add(fromHSV((h+dh+360)%360,clamp(s+ds),clamp(v+dv)))
       }
-      const choices = palette[key].filter(n => n!==from).sort((a,b) => guess(a)-guess(b))
-      return [...choices.slice(0,tries-1),color]
+      return [...guesses].filter(n => n!==from).slice(0,tries)
     }
     const step = 19+Math.floor(sample()*24)
     const values = key.endsWith('Metal') || key.endsWith('Glow') ?
