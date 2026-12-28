@@ -1,6 +1,6 @@
 import { by } from './editor'
 import type { Portraits } from './face3d'
-import { gameTitle, localized, t } from './i18n'
+import { localized, t } from './i18n'
 import { resultUrl, type MatchSource } from './result'
 import type { Figure } from './types'
 
@@ -18,7 +18,7 @@ export function preparePost(source: MatchSource, code: string, verdict: string) 
   intent.searchParams.set('text',localized(
     opponent+'との熾烈なキャラクリバトルの結果は……'+verdict+'！',
     'Three minutes against '+opponent+'. The result… '+verdict+'!'
-  )+'\n#'+gameTitle())
+  ))
   intent.searchParams.set('url',resultUrl(code))
   by('#btn-post').onclick = () => window.open(intent.href,'_blank','noopener,noreferrer')
 }
