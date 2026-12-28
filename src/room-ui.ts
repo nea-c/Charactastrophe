@@ -5,10 +5,10 @@ import { CAPACITY, TABLE_COUNT, findTable, member, type Board, type Request, typ
 
 export type PlayerName = string | { number: number, name: string }
 
-export function playerName(board: Board, id: string): PlayerName {
+export function playerName(board: Board, id: string, showNumber = false): PlayerName {
   const p = member(board,id)!
   const duplicate = board.members.some(other => other.id!==id && other.name===p.name)
-  if (p.name && !duplicate) return p.name
+  if (!showNumber && p.name && !duplicate) return p.name
   return {number:p.number,name:p.name || HIDDEN_NAME}
 }
 
@@ -54,7 +54,7 @@ export function prepareRoom(code: string) {
 }
 
 // A player keeps the same number when switching between seats and watching.
-export function showTables(board: Board, id: string, request: (req: Request) => void) {
+export function showTables(board: Board, id: string, request: (req: Request) => void, showPlayerNumbers: boolean) {
   const own = findTable(board,id)
   const watched = member(board,id)?.watching
   const busy = !!own || !!watched
@@ -74,7 +74,7 @@ export function showTables(board: Board, id: string, request: (req: Request) => 
       const player = table.seats[j]
       el.classList.toggle('vacant',!player)
       el.classList.toggle('self',player===id)
-      if (player) namedText(el,playerName(board,player),'')
+      if (player) namedText(el,playerName(board,player,showPlayerNumbers),'')
       else el.textContent = t('vacant')
       if (player===id) {
         const me = document.createElement('small')

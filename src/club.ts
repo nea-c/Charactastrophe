@@ -64,7 +64,7 @@ export class Club {
   private changed(board: Board, id: string) {
     const table = findTable(board,id)
     const watching = member(board,id)!.watching
-    showTables(board,id,this.request)
+    showTables(board,id,this.request,this.identity.streamer)
     if (table?.game) {
       if (table.game!==this.game) {
         this.game = table.game
