@@ -1,6 +1,6 @@
 import { by } from './editor'
 import type { Portraits } from './face3d'
-import { localized, t } from './i18n'
+import { gameTitle, localized, t } from './i18n'
 import { resultUrl, type MatchSource } from './result'
 import type { Figure } from './types'
 
@@ -16,9 +16,9 @@ export function preparePost(source: MatchSource, code: string, verdict: string) 
     ? localized('CPU（'+t(source.difficulty)+'）','the CPU ('+t(source.difficulty)+')')
     : localized('他プレイヤー','another player')
   intent.searchParams.set('text',localized(
-    opponent+'との熾烈なキャラクリバトルの結果は……'+verdict+'！\n#キャラクリバトル',
-    'Three minutes against '+opponent+'. The result… '+verdict+'!\n#AvatarClash'
-  ))
+    opponent+'との熾烈なキャラクリバトルの結果は……'+verdict+'！',
+    'Three minutes against '+opponent+'. The result… '+verdict+'!'
+  )+'\n#'+gameTitle())
   intent.searchParams.set('url',resultUrl(code))
   by('#btn-post').onclick = () => window.open(intent.href,'_blank','noopener,noreferrer')
 }

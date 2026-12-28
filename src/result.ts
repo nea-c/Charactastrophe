@@ -109,7 +109,7 @@ export function decodeResult(code: string | null): MatchResult | undefined {
 }
 
 export function resultUrl(code: string) {
-  const url = new URL('https://avatarclash.neac.work/')
+  const url = new URL('https://charactastrophe.neac.work/')
   url.searchParams.set('result',code)
   return url.href
 }

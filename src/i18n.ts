@@ -27,8 +27,8 @@ export function localized<T>(ja: T, en: T): T {
 }
 
 const messages = {
-  title: ['キャラクリ', 'Avatar '],
-  subtitle: ['バトル', 'Clash'],
+  title: ['キャラクリ', 'Charac'],
+  subtitle: ['バトル', 'tastrophe'],
   howToPlay: ['遊び方', 'How to Play'],
   patchNotes: ['パッチノート', 'Patch Notes'],
   initialRelease: ['初版', 'Initial release'],

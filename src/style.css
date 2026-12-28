@@ -1315,7 +1315,7 @@ h1 span:last-child { color: var(--gold); letter-spacing: .03em; margin-left: .11
   --serif: Georgia,'Times New Roman',serif;
   font-family: 'Segoe UI',Arial,sans-serif;
 }
-:lang(en) h1 { font-size: clamp(38px,4.2vw,82px); letter-spacing: -.035em; line-height: 1.2; }
+:lang(en) h1 { font-size: clamp(38px,3.7vw,76px); letter-spacing: -.035em; line-height: 1.2; }
 :lang(en) h1 span:last-child { letter-spacing: -.035em; margin-left: 0; }
 :lang(en) .menu-label { letter-spacing: .09em; }
 :lang(en) :is(.play,.match,.editor-heading h2,.subs button,.result-labels,.label) { letter-spacing: .02em; }
