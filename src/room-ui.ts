@@ -6,7 +6,7 @@ import { CAPACITY, TABLE_COUNT, findTable, member, type Board, type Request, typ
 export function playerName(board: Board, id: string) {
   const p = member(board,id)!
   const number = p.number+'P'
-  if (!p.name) return HIDDEN_NAME
+  if (!p.name) return number+' '+HIDDEN_NAME
   const duplicate = board.members.some(other => other.id!==id && other.name===p.name)
   return duplicate ? number+' '+p.name : p.name
 }
@@ -92,11 +92,9 @@ export function showTables(board: Board, id: string, request: (req: Request) => 
     const table = findTable(board,p.watching || p.id)
     row.classList.toggle('self',p.id===id)
     row.classList.toggle('playing',!!table?.game && !p.watching)
-    if (p.name) {
-      const number = document.createElement('b')
-      number.textContent = p.number+'P'
-      row.append(number)
-    }
+    const number = document.createElement('b')
+    number.textContent = p.number+'P'
+    row.append(number)
     const name = document.createElement('bdi')
     name.className = 'screen-name'
     name.textContent = p.name || HIDDEN_NAME
