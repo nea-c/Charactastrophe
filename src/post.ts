@@ -12,13 +12,12 @@ export function matchLabel(source: MatchSource) {
 
 export function preparePost(source: MatchSource, code: string, verdict: string) {
   const intent = new URL('https://x.com/intent/tweet')
-  const intro = source.mode==='cpu' ? localized(
-    '【'+t('cpuMatch')+'】難易度「'+t(source.difficulty)+'」\n',
-    t('cpuMatch')+' ('+t(source.difficulty)+')\nThree minutes, one avatar. '
-  ) : localized('他プレイヤーとの','Three minutes against another player. ')
-  intent.searchParams.set('text',intro+localized(
-    '熾烈なキャラクリバトルの結果は……'+verdict+'！\n#キャラクリバトル',
-    'The result… '+verdict+'!\n#AvatarClash'
+  const opponent = source.mode==='cpu'
+    ? localized('CPU（'+t(source.difficulty)+'）','the CPU ('+t(source.difficulty)+')')
+    : localized('他プレイヤー','another player')
+  intent.searchParams.set('text',localized(
+    opponent+'との熾烈なキャラクリバトルの結果は……'+verdict+'！\n#キャラクリバトル',
+    'Three minutes against '+opponent+'. The result… '+verdict+'!\n#AvatarClash'
   ))
   intent.searchParams.set('url',resultUrl(code))
   by('#btn-post').onclick = () => window.open(intent.href,'_blank','noopener,noreferrer')
