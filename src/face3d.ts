@@ -2,6 +2,7 @@ import * as T from 'three'
 import { DEFAULT, keys, shapeKeys, styles, beards, shaved, type Choice, type Figure, type CameraView } from './types'
 import { Character, loadFigure, floor, collarLine, eyeLine, headScale } from './figure'
 import { StrandIndex } from './strands'
+import { imageWidth, imageHeight, putView, resultViews } from './result-image'
 import { backdrop, lights, Radiance } from './lighting'
 import { angles, height, width, type Angle, type Photo, type Sight } from './vision'
 
@@ -569,79 +570,70 @@ export class Portraits {
     return {hair,beard}
   }
 
-  // Render a separate model into a square texture. The visible comparison,
-  // its camera and the selected history frame never become part of the shared image.
+  // Shoot the final sculpt on its own turntable. The selected history
+  // frame and the player's camera never enter the clipboard image.
   private portraitModel?: Character
 
-  portrait(final: Figure, size = 768) {
+  resultImage(final: Figure) {
     this.shadowView = undefined
     const model = this.portraitModel ??= this.make()
     model.reflect(this.scene.environment!)
     model.apply(final)
     prepareView(model)
-    const target = new T.WebGLRenderTarget(size,size)
+    const views = resultViews(model)
+    const canvas = document.createElement('canvas')
+    canvas.width = imageWidth
+    canvas.height = imageHeight
+    const ctx = canvas.getContext('2d')!
+    const pixels = new Uint8Array(Math.max(...views.map(v => v.width))*imageHeight*4)
+    const target = new T.WebGLRenderTarget(views[0].width,imageHeight)
     if (!this.radiance) target.texture.colorSpace = T.SRGBColorSpace
-    const eye = eyeLine(final)
-    const scale = headScale(final)
-    const pivot = .28
-    let top = 1.32*scale, radius = 1.58*scale
-    for (const part of model.root.children) {
-      if (!part.visible || !(part instanceof T.Mesh)) continue
-      const v = part.geometry.attributes.position.array
-      for (let i=0; i<v.length; i+=3) {
-        const y = (v[i+1]+part.position.y)*model.root.scale.y+model.root.position.y-eye
-        if (y<-.65*scale) continue
-        top = Math.max(top,y+.16*scale)
-        radius = Math.max(radius,Math.hypot(v[i],v[i+2]-pivot)+.12*scale)
-      }
-    }
-    const lower = (final.beard>=15 ? 2.18 : 1.94)*scale
-    const center = eye+(top-lower)/2
-    const half = Math.max(1.74*scale,(top+lower)/2,Math.min(radius,2.47*scale))
-    const camera = new T.OrthographicCamera(-half,half,half,-half,.1,95)
+    const camera = new T.OrthographicCamera(-1,1,1,-1,.1,95)
     const r = this.renderer
     const glow = emitsLight(final)
-    const line = size*4
-    const row = new Uint8Array(line)
-    const pixels = new Uint8Array(size*line)
     const previous = r.getRenderTarget()
     const visible = this.people.map(avatar => avatar.root.visible)
-    const ground = this.shadow.visible
+    const ground = this.shadow.visible, rotation = this.shadow.rotation.z
     const background = this.room.visible
     const pane = this.room.material.uniforms.pane.value
     const oldPane = pane.clone()
     try {
       for (const avatar of this.people) avatar.root.visible = false
-      this.shadow.visible = false
       this.room.visible = true
-      pane.set(0,1,1,1)
       this.scene.add(model.root)
-      model.root.rotation.y = 0
-      camera.position.set(0,center,32)
-      if (this.radiance) this.radiance.draw(r,this.scene,camera,size,size,target,glow)
-      else {
-        r.setRenderTarget(target)
-        r.render(this.scene,camera)
+      let offset = 0
+      for (const view of views) {
+        const w = view.width
+        target.setSize(w,imageHeight)
+        model.root.rotation.y = view.angle
+        this.shadow.visible = view.full
+        this.shadow.rotation.z = view.angle
+        pane.set(offset/w,imageWidth/w,view.full ? 0 : 1,imageWidth/imageHeight)
+        camera.top = view.span/2
+        camera.bottom = -camera.top
+        camera.right = camera.top*w/imageHeight
+        camera.left = -camera.right
+        camera.position.set(view.x,view.y,32)
+        camera.updateProjectionMatrix()
+        if (this.radiance) this.radiance.draw(r,this.scene,camera,w,imageHeight,target,glow)
+        else {
+          r.setRenderTarget(target)
+          r.render(this.scene,camera)
+        }
+        r.readRenderTargetPixels(target,0,0,w,imageHeight,pixels)
+        putView(ctx,pixels,offset,w)
+        offset += w
       }
-      r.readRenderTargetPixels(target,0,0,size,size,pixels)
     } finally {
       r.setRenderTarget(previous)
       target.dispose()
       this.scene.remove(model.root)
       this.people.forEach((avatar,i) => { avatar.root.visible = visible[i] })
       this.shadow.visible = ground
+      this.shadow.rotation.z = rotation
       this.room.visible = background
       pane.copy(oldPane)
     }
-    // WebGL reads from the bottom left. Canvas rows begin at the top.
-    for (let a=0,b=pixels.length-line; a<b; a+=line,b-=line) {
-      row.set(pixels.subarray(a,a+line))
-      pixels.copyWithin(a,b,b+line)
-      pixels.set(row,b)
-    }
-    const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = size
-    canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer),size,size),0,0)
     return new Promise<Blob>((resolve,reject) => {
       canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNG export failed')),'image/png')
     })

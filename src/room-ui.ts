@@ -1,11 +1,12 @@
 import { all, by } from './editor'
 import { localized, t } from './i18n'
+import { HIDDEN_NAME } from './identity'
 import { CAPACITY, TABLE_COUNT, findTable, member, type Board, type Request, type Table } from './tables'
 
 export function playerName(board: Board, id: string) {
   const p = member(board,id)!
   const number = p.number+'P'
-  if (!p.name) return number
+  if (!p.name) return HIDDEN_NAME
   const duplicate = board.members.some(other => other.id!==id && other.name===p.name)
   return duplicate ? number+' '+p.name : p.name
 }
@@ -24,6 +25,7 @@ export function prepareRoom(code: string) {
   by('#club-count').textContent = '– / '+CAPACITY
   by('#club-status').textContent = t('entering')
   by('#club-ready').hidden = true
+  by('#club-tools').inert = false
   by('.room-heading').inert = false
   by('#club-copy').textContent = t('copy')
   by('#members').replaceChildren()
@@ -51,6 +53,7 @@ export function showTables(board: Board, id: string, request: (req: Request) => 
   by('#club-status').textContent = own?.game ? '' : t(own ? 'seatWait' : 'roomGuide')
   by('#club-ready').hidden = !own?.game
   by('.room-heading').inert = !!own?.game
+  by('#club-tools').inert = !!own?.game
   all('#tables li').forEach((row,i) => {
     const table = board.tables[i]
     const mine = own===table
@@ -89,12 +92,15 @@ export function showTables(board: Board, id: string, request: (req: Request) => 
     const table = findTable(board,p.watching || p.id)
     row.classList.toggle('self',p.id===id)
     row.classList.toggle('playing',!!table?.game && !p.watching)
-    const number = document.createElement('b')
-    number.textContent = p.number+'P'
+    if (p.name) {
+      const number = document.createElement('b')
+      number.textContent = p.number+'P'
+      row.append(number)
+    }
     const name = document.createElement('bdi')
     name.className = 'screen-name'
-    name.textContent = p.name
-    row.append(number,name)
+    name.textContent = p.name || HIDDEN_NAME
+    row.append(name)
     if (p.id===id) {
       const me = document.createElement('span')
       me.textContent = t('me')

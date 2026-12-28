@@ -4,6 +4,7 @@ export interface Identity {
 }
 
 const preference = 'face-tug-p2p.identity'
+export const HIDDEN_NAME = '***'
 
 // The room sends all ten names in the same 8192-character packet. Reserve
 // space for seats, peer identifiers and JSON escaping in the transmitted name.

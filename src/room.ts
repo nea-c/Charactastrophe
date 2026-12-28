@@ -96,7 +96,7 @@ export class CustomRoom {
     }
   }
 
-  private display() {
+  display() {
     if (this.ready && member(this.board,this.id)) this.events.changed(this.board,this.id)
   }
 

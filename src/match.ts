@@ -40,20 +40,23 @@ function gap(key: Key, a: number, b: number) {
 // Only the final comparison needs the two recipes. No running total is kept.
 export function winner(match: Match): Side | null {
   const {figure,goal,original} = match
+  const ignoreHair = original.some(p => p.hair===shaved)
+  const ignoreBeard = original.some(p => !p.beard)
   let margin = 0
   for (const key of keys) {
+    // A style is still contested. Its dye and both finishes count only
+    // when both targets show the corresponding part.
+    const hair = key.startsWith('hair') && key!=='hair'
+    const beard = key.startsWith('beard') && key!=='beard'
+    if ((hair && ignoreHair) || (beard && ignoreBeard)) continue
     // A hidden dye must not win or lose points. Inactive finishes look matte.
-    const bald = key.startsWith('hair') && key!=='hair' && figure.hair===shaved
-    const bare = key.startsWith('beard') && key!=='beard' && !figure.beard
+    const bald = hair && figure.hair===shaved
+    const bare = beard && !figure.beard
     if ((bald || bare) && isPaint(key)) continue
     const actual = bald || bare ? 0 : figure[key]
     const value = bounded(key,actual)
-    const difference = (target: Figure) => {
-      if ((key==='hairColor' && target.hair===shaved) || (key==='beardColor' && !target.beard)) return .55
-      return gap(key,value,target[key])
-    }
-    const first = difference(original[0])
-    const second = difference(original[1])
+    const first = gap(key,value,original[0][key])
+    const second = gap(key,value,original[1][key])
     let points = (second-first)*(factor[key] ?? 1)
     if (actual!==value) {
       // Only the player who extended their target in this direction gets the
@@ -75,7 +78,7 @@ export function randomSeries(seed: number) {
   }
 }
 
-export function targets(seed: number): [Figure,Figure] {
+export function targets(seed: number, legacyFinishes = false): [Figure,Figure] {
   const random = randomSeries(seed)
   const pick = <T>(options: readonly T[]) => options[Math.floor(random()*options.length)]
   const a = {...DEFAULT}, b = {...DEFAULT}
@@ -120,13 +123,16 @@ export function targets(seed: number): [Figure,Figure] {
     a[key] = dye(DEFAULT[key])
     b[key] = dye(DEFAULT[key],a[key])
   }
-  // When a special finish is present, both players have the same amount to change.
+  // Give both players the same amount to change, on different surfaces
+  // that can both score. Older shared links used each target's own list.
+  const visible = (p: Figure) => paints.filter(c =>
+    (c!=='hairColor' || p.hair!==shaved) && (c!=='beardColor' || p.beard!==0))
+  const first = visible(a), second = visible(b)
+  const common = first.filter(c => second.includes(c))
   for (const effect of [0,1] as const) {
     if (random() > (effect === 0 ? .47 : .32)) continue
-    const visible = (p: Figure) => paints.filter(c =>
-      (c!=='hairColor' || p.hair!==shaved) && (c!=='beardColor' || p.beard!==0))
-    const surface = pick(visible(a))
-    const other = pick(visible(b).filter(c => c!==surface))
+    const surface = pick(legacyFinishes ? first : common)
+    const other = pick((legacyFinishes ? second : common).filter(c => c!==surface))
     const amount = Math.round(effect === 0 ? 68+random()*32 : 35+random()*43)
     a[finishes[surface][effect]] = amount
     b[finishes[other][effect]] = amount
@@ -143,8 +149,8 @@ export class Match {
   readonly breaks: Breaks = [[],[]]
   readonly inputs: [Input,Input] = [{key:null,value:0},{key:null,value:0}]
 
-  constructor(readonly seed: number) {
-    this.original = targets(seed)
+  constructor(readonly seed: number, legacyFinishes = false) {
+    this.original = targets(seed,legacyFinishes)
     this.goal = [{...this.original[0]},{...this.original[1]}]
   }
 

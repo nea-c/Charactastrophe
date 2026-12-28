@@ -1,55 +1,75 @@
 import { by } from './editor'
 import type { Portraits } from './face3d'
 import { localized, t } from './i18n'
-import { resultUrl } from './result'
+import { resultUrl, type MatchSource } from './result'
 import type { Figure } from './types'
 
-export function preparePost(scene: Portraits, final: Figure, code: string, verdict: string) {
+export function matchLabel(source: MatchSource) {
+  if (source.mode==='cpu') return {kind:t('cpuMatch'),detail:t(source.difficulty)}
+  const mode = source.mode==='room' ? 'customRoom' : source.mode==='quick' ? 'quick' : 'localMatch'
+  return {kind:t('humanMatch'),detail:t(mode)}
+}
+
+export function preparePost(source: MatchSource, code: string, verdict: string) {
+  const {kind,detail} = matchLabel(source)
   const intent = new URL('https://x.com/intent/tweet')
+  const match = source.mode==='cpu' ? '難易度「'+detail+'」' : detail
   intent.searchParams.set('text',localized(
-    '熾烈なキャラクリバトルの結果は……'+verdict+'！\n#キャラクリバトル',
-    'Three minutes, two rivals, one avatar. The result… '+verdict+'!\n#AvatarClash'
+    '【'+kind+'】'+match+'\n熾烈なキャラクリバトルの結果は……'+verdict+'！\n#キャラクリバトル',
+    kind+' ('+detail+')\nThree minutes, one avatar. The result… '+verdict+'!\n#AvatarClash'
   ))
   intent.searchParams.set('url',resultUrl(code))
-  const button = by<HTMLButtonElement>('#btn-post')
-  const hint = by('#post-hint')
+  by('#btn-post').onclick = () => window.open(intent.href,'_blank','noopener,noreferrer')
+}
+
+export function prepareImage(scene: Portraits, final: Figure) {
+  const button = by<HTMLButtonElement>('#btn-copy-image')
+  const label = by('#btn-copy-image span')
+  const hint = by('#copy-hint')
   const paste = /Mac/i.test(navigator.platform) ? '⌘V' : 'Ctrl+V'
-  const touch = matchMedia('(pointer: coarse)').matches
-  let canCopy = false
-  try {
-    canCopy = !!navigator.clipboard?.write && typeof ClipboardItem!=='undefined' &&
-      (!ClipboardItem.supports || ClipboardItem.supports('image/png'))
-  } catch {
-    // The text and link work even in webviews without clipboard access.
+  const help = matchMedia('(pointer: coarse)').matches ? localized('長押しで貼り付け','Hold to paste') :
+    localized(paste+'で貼り付け',paste+' to paste')
+  const ready = () => {
+    label.textContent = t('copyImage')
+    hint.textContent = help
+    hint.hidden = false
   }
-  const label = by('#btn-post span')
-  label.textContent = t('post')
-  button.disabled = false
-  hint.hidden = !canCopy
-  hint.textContent = touch ? localized('長押しで顔を貼る','Hold to paste') :
-    localized('顔を貼る '+paste,paste+' to paste')
-  button.title = canCopy ? localized('完成した顔をコピーしてXを開きます。投稿欄に貼り付けてください。',
-    'Copy the final portrait and open X. Paste the image into your post.') : ''
-  const share = async () => {
-    if (canCopy) {
-      button.disabled = true
-      try {
-        // Keep the clipboard operation in this gesture even while the PNG encodes.
-        const item = new ClipboardItem({'image/png':scene.portrait(final)})
-        await navigator.clipboard.write([item])
-      } catch {
-        // Don't invite the user to paste the previous contents of their clipboard.
-        if (button.onclick!==share) return
-        canCopy = false
-        button.title = ''
-        label.textContent = localized('本文でXを開く','Text only')
-        hint.textContent = localized('画像コピー失敗','Copy failed')
-        return
-      } finally {
-        if (button.onclick===share) button.disabled = false
+  ready()
+  try {
+    if (!navigator.clipboard?.write || typeof ClipboardItem==='undefined' ||
+      (ClipboardItem.supports && !ClipboardItem.supports('image/png'))) throw new Error()
+  } catch {
+    hint.textContent = t('noClipboard')
+    button.disabled = true
+    return
+  }
+  let reset = 0
+  const copy = async () => {
+    window.clearTimeout(reset)
+    button.disabled = true
+    label.textContent = t('copyingImage')
+    hint.hidden = true
+    try {
+      // Request clipboard access during the click, before rendering the PNG.
+      const png = Promise.resolve().then(() => scene.resultImage(final))
+      const write = navigator.clipboard.write([new ClipboardItem({'image/png':png})])
+      await Promise.all([write,png])
+      if (button.onclick!==copy) return
+      label.textContent = t('copiedImage')
+      hint.textContent = help
+      reset = window.setTimeout(() => {
+        if (button.onclick===copy) ready()
+      },2200)
+    } catch {
+      if (button.onclick!==copy) return
+      label.textContent = t('copyFailed')
+      hint.textContent = t('retryCopy')
+    } finally {
+      if (button.onclick===copy) {
+        hint.hidden = false
+        button.disabled = false
       }
     }
-    if (button.onclick===share) window.open(intent.href,'_blank','noopener,noreferrer')
   }
-  button.onclick = share
+  button.onclick = copy
 }

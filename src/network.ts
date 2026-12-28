@@ -20,7 +20,7 @@ type Packet = {
 }
 
 // Isolate releases before peer discovery, including same-browser play.
-const appId = 'face-tug-p2p-3d-v11-'+RELEASE
+const appId = 'face-tug-p2p-3d-v12-'+RELEASE
 
 export function peerConfig() {
   // Trystero closes the channel and the peer in succession. Allow the web

@@ -1,27 +1,40 @@
 import { BREAK_COUNT, canBreak, Match, PHOTO_COUNT, type Breaks, type Side } from './match'
 import { bounded, DEFAULT, isPaint, keys, paints } from './types'
 
+// Stored in the shared result. A peer-supplied nickname never sets the
+// match type or the CPU difficulty. Keep this list in wire order.
+const sources = [
+  {mode:'quick'}, {mode:'room'}, {mode:'local'},
+  {mode:'cpu',difficulty:'easy'},
+  {mode:'cpu',difficulty:'normal'},
+  {mode:'cpu',difficulty:'hard'}
+] as const
+
+export type MatchSource = typeof sources[number]
+
 export interface MatchResult {
   match: Match
   side: Side
   winningSide: Side | null
+  source: MatchSource | undefined // Only older links lack a recorded source.
 }
 
 // Header: format (5 bits), winner (2 bits), sharing player's side (1 bit).
 // Store the decision so later balance changes cannot change a shared verdict.
-const FORMAT = 4
+const LEGACY = 4
+const FORMAT = 5
 const DRAW = 2
 const maxBreaks = 2*BREAK_COUNT
 const maxFrame = keys.length + 2*paints.length + maxBreaks
-const MAX_LENGTH = Math.ceil((7+maxBreaks+PHOTO_COUNT*maxFrame)*4/3)
+const MAX_LENGTH = Math.ceil((8+maxBreaks+PHOTO_COUNT*maxFrame)*4/3)
 
 function base64url(data: number[]) {
   return btoa(String.fromCharCode(...data)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
 }
 
-export function encodeResult({match,side,winningSide}: MatchResult) {
+export function encodeResult({match,side,winningSide,source}: MatchResult) {
   const { seed, breaks, snapshots, figure, opened } = match
-  const header = (FORMAT<<3) | ((winningSide ?? DRAW)<<1) | side
+  const header = ((source ? FORMAT : LEGACY)<<3) | ((winningSide ?? DRAW)<<1) | side
   const bytes = [header,seed>>>24,seed>>>16&255,seed>>>8&255,seed&255]
   for (const list of breaks) {
     bytes.push(list.length,...list.map(key => keys.indexOf(key)))
@@ -33,6 +46,10 @@ export function encodeResult({match,side,winningSide}: MatchResult) {
       else if (opened.has(key)) bytes.push((value+100)>>>8,(value+100)&255)
       else bytes.push(value)
     }
+  }
+  if (source) {
+    bytes.push(sources.findIndex(s => s.mode===source.mode &&
+      (s.mode!=='cpu' || source.mode==='cpu' && s.difficulty===source.difficulty)))
   }
   return base64url(bytes)
 }
@@ -48,10 +65,12 @@ export function decodeResult(code: string | null): MatchResult | undefined {
     }
     const header = read()
     const decision = (header>>1)&3
-    if ((header>>3)!==FORMAT || decision>DRAW) return
+    const format = header>>3
+    if ((format!==FORMAT && format!==LEGACY) || decision>DRAW) return
     const winningSide = decision===DRAW ? null : decision as Side
     const side = (header&1) as Side
-    const match = new Match(read()*0x1000000+read()*0x10000+read()*256+read())
+    const seed = read()*0x1000000+read()*0x10000+read()*256+read()
+    const match = new Match(seed,format===LEGACY)
     const breaks: Breaks = [[],[]]
     for (const list of breaks) {
       const count = read()
@@ -75,7 +94,9 @@ export function decodeResult(code: string | null): MatchResult | undefined {
       if (j===PHOTO_COUNT-1) Object.assign(match.figure,frame)
       else match.snapshots.push(frame)
     }
-    const result = {match,side,winningSide}
+    const source = format===FORMAT ? sources[read()] : undefined
+    if (format===FORMAT && (!source || (source.mode==='cpu' && side!==0))) return
+    const result = {match,side,winningSide,source}
     if (i!==data.length || encodeResult(result)!==code) return
     return result
   } catch {

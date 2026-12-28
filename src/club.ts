@@ -32,13 +32,13 @@ export class Club {
   private queued = false
   private returning = false
 
-  constructor(word: string, identity: Identity, private editor: Editor, private events: Events) {
+  constructor(word: string, private identity: Identity, private editor: Editor, private events: Events) {
     prepareRoom(word)
     this.room = new CustomRoom(identity.name,{
       changed: (board,id) => {
         // Mask every view, including the spectator's controls and result.
         // Keep the original roster intact in case we become the coordinator.
-        const visible = identity.streamer ? {
+        const visible = this.identity.streamer ? {
           ...board, members:board.members.map(p => p.id===id ? p : {...p,name:''})
         } : board
         this.changed(visible,id)
@@ -48,6 +48,11 @@ export class Club {
       failed: events.failed
     })
     void this.room.enter(word)
+  }
+
+  hideNames(hidden: boolean) {
+    this.identity.streamer = hidden
+    this.room.display()
   }
 
   private request = (request: Request) => {
@@ -87,8 +92,8 @@ export class Club {
         this.watching = watching
         this.frame = undefined
         this.selected = target.seats[0]===watching ? 0 : 1
-        this.names = target.seats.map(peer => playerName(board,peer))
       }
+      this.names = target.seats.map(peer => playerName(board,peer))
       watchControls(board,target,watching,this.request)
       by('#club-status').textContent = t('watching')+'　'+playerName(board,watching)
       return
@@ -168,6 +173,7 @@ export class Club {
     this.battle?.close()
     this.battle = undefined
     this.game = this.watching = ''
+    this.names = []
     this.match = undefined
     this.frame = undefined
     this.returning = false

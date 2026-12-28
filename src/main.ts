@@ -2,7 +2,7 @@ import './style.css'
 import { Battle } from './battle'
 import { Club } from './club'
 import { namedText, spectatorMode } from './room-ui'
-import { displayName, loadIdentity, nickname, saveIdentity, type Identity } from './identity'
+import { displayName, HIDDEN_NAME, loadIdentity, nickname, saveIdentity, type Identity } from './identity'
 import { Editor, by, all } from './editor'
 import { Portraits } from './face3d'
 import { setupGuide } from './guide'
@@ -11,8 +11,8 @@ import { DEFAULT, type Figure, type Difficulty } from './types'
 import { sound } from './sound'
 import type { Mode } from './network'
 import { applyLanguage, initialLanguage, localized, t, type Language, type Message } from './i18n'
-import { decodeResult, encodeResult, type MatchResult } from './result'
-import { preparePost } from './post'
+import { decodeResult, encodeResult, type MatchResult, type MatchSource } from './result'
+import { matchLabel, prepareImage, preparePost } from './post'
 import { RELEASE } from './version'
 
 const pose: Figure = {
@@ -67,7 +67,10 @@ function identityMenu() {
     updateOnline()
   }
   nick.oninput = remember
-  streamer.onchange = remember
+  streamer.onchange = () => {
+    remember()
+    club?.hideNames(streamer.checked)
+  }
   updateOnline()
 }
 
@@ -100,8 +103,17 @@ function updateAddress(code?: string) {
 
 function show(next: keyof typeof stages) {
   if (notes.open) notes.close()
+  if (next==='club') {
+    by('#club-tools').append(by('.streamer'),by('#btn-notes'))
+    rivalName = ''
+    for (const el of all('#opponent,[data-watch-side],#verdict,.result-labels [data-text]')) el.replaceChildren()
+  } else if (next==='lobby' && by('#club-tools').childElementCount) {
+    quick.before(by('.streamer'))
+    by('.lobby-inner').append(by('#btn-notes'))
+  }
   if (screen==='result' && next!=='result') {
     by('#btn-post').onclick = null
+    by('#btn-copy-image').onclick = null
     updateAddress()
   }
   if (next!=='game') spectatorMode(false)
@@ -159,17 +171,29 @@ function draw(match: Match, side: Side) {
 
 function result(data: MatchResult, shared = false, names?: string[]) {
   editor.end()
-  const {match,side,winningSide} = data
+  const {match,side,winningSide,source} = data
   const me = match.goal[side], them = match.goal[1-side]
   if (!shared) sound.end()
   const verdict = t(winningSide===null ? 'draw' : winningSide===side ? 'win' : 'loss')
   const code = encodeResult(data)
   updateAddress(code)
   const spectator = !!names
-  const post = by<HTMLButtonElement>('#btn-post')
-  post.onclick = null
-  post.disabled = post.hidden = shared || spectator
-  if (!post.hidden) preparePost(scene,{...match.figure},code,verdict)
+  const sourceLabel = by('#result-source')
+  sourceLabel.hidden = !source
+  if (source) {
+    const {kind,detail} = matchLabel(source)
+    sourceLabel.dataset.mode = source.mode
+    by('#match-type').textContent = kind
+    by('#match-detail').textContent = detail
+  }
+  for (const action of all<HTMLButtonElement>('#btn-post,#btn-copy-image')) {
+    action.onclick = null
+    action.disabled = action.hidden = shared || spectator || !source
+  }
+  if (!shared && !spectator && source) {
+    preparePost(source,code,verdict)
+    prepareImage(scene,{...match.figure})
+  }
   if (names && winningSide!==null) namedText(by('#verdict'),names[winningSide],localized('の勝利',' wins'))
   else by('#verdict').textContent = verdict
   const target = localized('の目標','’s Target')
@@ -178,7 +202,8 @@ function result(data: MatchResult, shared = false, names?: string[]) {
   const rival = names ? names[1-side] : shared ? '' : rivalName
   if (names) namedText(left,names[side],target)
   else left.textContent = t(shared ? 'creatorTarget' : 'myTarget')
-  if (rival) namedText(right,rival,target)
+  if (source?.mode==='cpu') right.textContent = t('cpuTarget')
+  else if (rival) namedText(right,rival,target)
   else right.textContent = t('theirTarget')
   rematch.hidden = rematch.disabled = shared || spectator
   by('#btn-back-lobby').className = rematch.hidden ? 'play' : 'match'
@@ -251,11 +276,12 @@ function start(mode: Mode | 'room' | 'cpu') {
 }
 
 function makeBattle(mode: Mode | 'room' | 'cpu') {
+  const source: MatchSource = mode==='cpu' ? {mode,difficulty} : {mode}
   battle = new Battle({
     connected(name) {
-      if (name && !streamer.checked) {
-        rivalName = name
-        namedText(by('#opponent'),name,'',t('rival')+localized('　',' · '))
+      if (name) {
+        rivalName = streamer.checked ? HIDDEN_NAME : name
+        namedText(by('#opponent'),rivalName,'',t('rival')+localized('　',' · '))
       }
       setNotice(null)
       if (mode!=='room') {
@@ -280,7 +306,7 @@ function makeBattle(mode: Mode | 'room' | 'cpu') {
     time,
     finish(match,side) {
       club?.finish()
-      result({match,side,winningSide:winner(match)})
+      result({match,side,winningSide:winner(match),source})
     },
     again() {
       if (!rematch.disabled) rematch.textContent = t('accept')
@@ -293,7 +319,7 @@ function makeBattle(mode: Mode | 'room' | 'cpu') {
         lobby('lost')
       }
     }
-  },mode==='cpu' ? difficulty : undefined)
+  },source.mode==='cpu' ? source.difficulty : undefined)
   return battle
 }
 
@@ -301,6 +327,7 @@ function enterClub(code: string, identity: Identity) {
   show('club')
   club = new Club(code,identity,editor,{
     pair(host,table,rival,send) {
+      if (notes.open) notes.close()
       rivalName = rival
       namedText(by('#opponent'),rival,'',table+localized('　対 ',' · vs '))
       const player = makeBattle('room')
@@ -322,7 +349,7 @@ function enterClub(code: string, identity: Identity) {
     },
     watch({match,elapsed,panel,updated},side,fresh,names) {
       if (!panel) {
-        result({match,side,winningSide:winner(match)},false,names)
+        result({match,side,winningSide:winner(match),source:{mode:'room'}},false,names)
         return
       }
       if (fresh || screen!=='game') {
