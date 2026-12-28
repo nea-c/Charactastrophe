@@ -2,6 +2,7 @@ import * as T from 'three'
 import { Whiskers } from './beard'
 import { curls } from './curls'
 import { groom } from './groom'
+import { strandMaterial } from './strands'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { exaggerate, extraKeys, headScale, legLift, neckLift, stature, unit, weight } from './sculpt'
 import { DEFAULT, excess, finishes, shaved, type Figure, type Paint, type Key } from './types'
@@ -226,7 +227,7 @@ function materials(maps: Maps) {
   }
   const surfaces: Record<string,Surface> = {
     Skin:skin, Arms:skin,
-    Coils:new T.MeshStandardMaterial({vertexColors:true,roughness:.92,side:T.DoubleSide}),
+    Coils:strandMaterial(.92),
     Eyes:eyes,
     Jersey:textile(0x374355),
     Binding:textile(0x263142),
@@ -235,10 +236,6 @@ function materials(maps: Maps) {
   }
   for (const name of Object.keys(maps)) {
     if (/^(Hair|Lashes|Brows)/.test(name)) surfaces[name] = fibers(maps[name],name)
-  }
-  surfaces.Coils.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;')
   }
   surfaces.Trousers.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
@@ -302,11 +299,9 @@ class Piece {
         solid.emissive.copy(mat.emissive)
         solid.emissiveIntensity = mat.emissiveIntensity
       }
-      inner.frustumCulled = false
       this.mesh.add(inner)
     }
     this.mesh.receiveShadow = !/^(Hair|Brows|Lashes)/.test(section.name)
-    this.mesh.frustumCulled = false
   }
 
   update(p: Figure) {
@@ -317,8 +312,10 @@ class Piece {
     if (name.startsWith('Locks')) this.mesh.visible = name==='Locks'+p.hair
     if (!this.mesh.visible) return
     // Lengthening the legs translates everything above the hips rigidly.
-    // Hair and facial accessories follow the neck in the same way.
-    if (!lower) this.mesh.position.y = legLift(p)+(head ? neckLift(p) : 0)
+    // Keep the face and beard in the same head-local space. Only the
+    // neck transition deforms when the head moves up or down.
+    const faceLift = name==='Skin' ? neckLift(p) : 0
+    if (!lower) this.mesh.position.y = legLift(p)+(head ? neckLift(p) : faceLift)
     const prev = this.previous
     if (prev && (!lower || prev.legs===p.legs) &&
       (lower || (prev.headSize===p.headSize && (head || prev.neck===p.neck) && prev.faceWidth===p.faceWidth && prev.height===p.height)) &&
@@ -328,7 +325,7 @@ class Piece {
     const geom = this.mesh.geometry
     if (!prev) {
       geom.setAttribute('position',template.getAttribute('position').clone())
-      if (!template.hasAttribute('color')) {
+      if (!template.hasAttribute('shade')) {
         geom.setAttribute('normal',template.getAttribute('normal').clone())
         this.work = new Float32Array(geom.attributes.position.count*3)
       }
@@ -348,24 +345,30 @@ class Piece {
       }
     }
     if (this.extras.some(k => excess(p[k])!==0)) exaggerate(name,p,base,v)
-    const neck = head ? 0 : neckLift(p), lift = lower ? legLift(p) : 0
-    const extension = neck>0 ? Math.max(0,neck-.43) : 0
+    const neck = head ? 0 : neckLift(p)
+    const extension = Math.max(0,neck-.43)
     const scale = headScale(p)-1, vertical = headScale(p)/stature(p)-1
     const wide = unit(p.faceWidth)*.183+excess(p.faceWidth)*.38
-    for (let i = 0; i < v.length; i += 3) {
-      const y = base[i+1]
-      if (lower) {
-        v[i+1] += clamp((y+7.48)/7.35)*lift
-        continue
+    if (lower) {
+      const lift = legLift(p)
+      if (lift) {
+        for (let i=1;i<v.length;i+=3) v[i] += clamp((base[i]+7.48)/7.35)*lift
       }
-      if (body && y<=5.72) continue
-      const mask = head ? 1 : body ? soft((y-5.72)/.68)*soft((1.4-Math.abs(base[i]))/.67) : 0
-      const collar = head && y < 6.43 ? soft((y-5.47)/.96) : 1
-      const face = mask*collar*(1-.48*soft((y-7.94)/.7))
-      v[i] *= (1+scale*mask*collar)*(1+wide*face)
-      const length = head ? extension : body ? extension*soft((y-6.15)/.32) : 0
-      v[i+1] += ((v[i+1]-6.22)*vertical+neck-extension)*mask + length
-      v[i+2] += (v[i+2]-.28)*scale*mask*collar
+    } else if (neck || scale || vertical || wide) {
+      for (let i=0;i<v.length;i+=3) {
+        const y = base[i+1]
+        if (body && y<=5.72) {
+          v[i+1] -= faceLift
+          continue
+        }
+        const mask = head ? 1 : soft((y-5.72)/.68)*soft((1.4-Math.abs(base[i]))/.67)
+        const collar = head && y<6.43 ? soft((y-5.47)/.96) : 1
+        const face = mask*collar*(1-.48*soft((y-7.94)/.7))
+        v[i] *= (1+scale*mask*collar)*(1+wide*face)
+        const length = extension*soft((y-6.15)/.32)
+        v[i+1] += ((v[i+1]-6.22)*vertical+neck-extension)*mask+length-faceLift
+        v[i+2] += (v[i+2]-.28)*scale*mask*collar
+      }
     }
     pos.needsUpdate = true
     if (this.work) normals(geom,this.work)
@@ -417,7 +420,7 @@ export class Character {
     this.mats.Brows.color.setHex(0x231712).lerp(dye,.14)
     this.mats.Lashes.color.setHex(0x241814)
     for (const piece of this.pieces) piece.update(p)
-    this.beard.update(p.beard,headScale(p),headScale(p)/stature(p),legLift(p))
+    this.beard.update(p.beard,headScale(p),headScale(p)/stature(p),legLift(p)+neckLift(p))
     this.root.scale.set(1,stature(p),1)
     this.root.position.y = floor*(1-stature(p))
   }

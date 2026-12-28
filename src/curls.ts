@@ -1,10 +1,12 @@
 import * as T from 'three'
+import { ribbonIndices, StrandIndex } from './strands'
 
 // Seed coiled locks on the character's own scalp in the neutral pose.
 export function curls(face: T.BufferGeometry) {
   const {position,normal} = face.attributes
   const faces = face.index!.array
-  const verts: number[] = [], normals: number[] = [], colors: number[] = [], indices: number[] = []
+  const verts: number[] = [], normals: number[] = [], shades: number[] = []
+  const steps = 11
   let seed = 45887
   const rand = () => {
     seed=(Math.imul(seed,1664525)+1013904223)>>>0
@@ -16,7 +18,7 @@ export function curls(face: T.BufferGeometry) {
   const add = (x: T.Vector3, n: T.Vector3, shade: number) => {
     verts.push(x.x,x.y,x.z)
     normals.push(n.x,n.y,n.z)
-    colors.push(shade,shade,shade)
+    shades.push(shade)
   }
   for (let i=0; i<faces.length; i+=3) {
     const a=faces[i], b=faces[i+1], c=faces[i+2]
@@ -47,29 +49,25 @@ export function curls(face: T.BufferGeometry) {
       const phase=rand()*Math.PI*2
       const turns=rand()*4+8.8
       const light=.42+rand()*.98
-      const offset=verts.length/3
-      for(let k=0; k<=11; k++) {
-        const t=k/11, theta=t*turns+phase
+      for(let k=0; k<=steps; k++) {
+        const t=k/steps, theta=t*turns+phase
         const co=Math.cos(theta), si=Math.sin(theta)
         p.copy(base).addScaledVector(axis,(.16+.83*t)*length)
           .addScaledVector(across,co*curl).addScaledVector(up,si*curl)
         dir.copy(axis).addScaledVector(across,co*.86).addScaledVector(up,si*.86).normalize()
         tangent.copy(across).multiplyScalar(co).addScaledVector(up,si)
-        const thickness=(.018-.013*t)*(k===11 ? .18 : 1)
+        const thickness=(.018-.013*t)*(k===steps ? .18 : 1)
         const shade=(.24+.76*t)*light
         add(p.addScaledVector(tangent,-thickness),dir,shade)
         add(p.addScaledVector(tangent,thickness*2),dir,shade)
-        if (k) {
-          const q=offset+k*2
-          indices.push(q-2,q-1,q,q,q-1,q+1)
-        }
       }
     }
   }
   const g = new T.BufferGeometry()
-  g.setIndex(indices)
+  const count = verts.length/(6*(steps+1))
+  g.setIndex(new StrandIndex(ribbonIndices(new Uint8Array(count).fill(steps),2,true)))
   g.setAttribute('position',new T.Float32BufferAttribute(verts,3))
   g.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
-  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  g.setAttribute('shade',new T.Float32BufferAttribute(shades,1))
   return g
 }

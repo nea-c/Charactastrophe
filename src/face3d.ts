@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { DEFAULT, keys, shapeKeys, styles, beards, shaved, type Choice, type Figure, type CameraView } from './types'
 import { Character, loadFigure, floor, collarLine, eyeLine, headScale } from './figure'
+import { StrandIndex } from './strands'
 import { backdrop, lights, Radiance } from './lighting'
 import { angles, height, width, type Angle, type Photo, type Sight } from './vision'
 
@@ -48,19 +49,45 @@ const normalFrame = () => ({
 
 // Paint, glow and other material changes leave the vertex buffer intact.
 // Reuse its measured extent even when another part of the body is sculpted.
-const extents = new WeakMap<T.BufferAttribute,{version:number,top:number,diameter:number}>()
+const extents = new WeakMap<T.BufferAttribute,{version:number,top:number,bottom:number,diameter:number,sphere:T.Sphere}>()
 function extent(pos: T.BufferAttribute) {
   const saved = extents.get(pos)
   if (saved?.version===pos.version) return saved
   const v = pos.array
-  let top = -Infinity, r2 = 0
+  let top = -Infinity, bottom = Infinity, r2 = 0
   for (let i=0;i<v.length;i+=3) {
     top = Math.max(top,v[i+1])
+    bottom = Math.min(bottom,v[i+1])
     r2 = Math.max(r2,v[i]*v[i]+v[i+2]*v[i+2])
   }
-  const result = {version:pos.version,top,diameter:2*Math.sqrt(r2)}
+  const sphere = new T.Sphere(new T.Vector3(0,(top+bottom)/2,0),Math.sqrt(r2+((top-bottom)/2)**2))
+  const result = {version:pos.version,top,bottom,diameter:2*Math.sqrt(r2),sphere}
   extents.set(pos,result)
   return result
+}
+
+// Refit after sculpting. Three tests this bound independently for the
+// viewer and the light, so offscreen parts can still cast visible shadows.
+function prepareView(person: Character, distant = false, crop?: T.OrthographicCamera) {
+  const scale = person.root.scale.y
+  const offset = person.root.position.y
+  for (const part of person.root.children) {
+    if (!part.visible || !(part instanceof T.Mesh)) continue
+    const g = part.geometry
+    const bounds = extent(g.attributes.position)
+    g.boundingSphere = bounds.sphere
+    if (!(g.index instanceof StrandIndex)) continue
+    // A long beard's sphere can overlap a leg crop even when every strand
+    // is outside it. Y is exact because the turntable only rotates about Y.
+    if (crop && !part.castShadow) {
+      const y = offset+part.position.y*scale-crop.position.y
+      if (y+bounds.bottom*scale>crop.top || y+bounds.top*scale<crop.bottom) {
+        g.setDrawRange(0,0)
+        continue
+      }
+    }
+    g.index.select(g,distant)
+  }
 }
 
 // Fit unusually large sculpts as one group. All panes still share exactly
@@ -122,7 +149,7 @@ export class Portraits {
   private height = 0
   private cssWidth = 0
   private cssHeight = 0
-  private shadowView?: { avatar: Character, pose: Figure, rotation: number }
+  private shadowView?: { avatar: Character, pose: Figure, rotation: number, distant: boolean }
   private fingers = new Map<number, {x:number,y:number}>()
   private observer: ResizeObserver
 
@@ -456,6 +483,9 @@ export class Portraits {
     const face = this.mode==='face' || this.mode==='profile'
     const camera = thumbnail || this.count===1 ?
       this.singleCamera(p,aspect,thumbnail) : this.comparisonCamera(p,w,h)
+    const crop = camera instanceof T.OrthographicCamera ? camera : undefined
+    const distant = !face && !!crop && h*headScale(p)/(crop.top-crop.bottom)<75
+    prepareView(avatar,distant,crop)
     const blur = thumbnail==='snapshot' ? .86 : thumbnail ? -1 : face ? 1 : this.mode==='full' ? 0 : this.mode==='legs' ? .16 : .51
     this.room.material.uniforms.pane.value.set(index,this.count,blur,aspect*this.count)
     this.renderer.setViewport(x,0,w,h)
@@ -464,12 +494,12 @@ export class Portraits {
     // material or camera zoom leaves it valid for the same model and pose.
     const last = this.shadowView
     const shadow = this.renderer.shadowMap
-    shadow.autoUpdate = !last || last.avatar!==avatar || last.rotation!==this.rotation ||
+    shadow.autoUpdate = !last || last.avatar!==avatar || last.rotation!==this.rotation || last.distant!==distant ||
       p.hair!==last.pose.hair || p.beard!==last.pose.beard || shapeKeys.some(k => p[k]!==last.pose[k])
     if (emitsLight(p) && this.radiance) this.radiance.draw(this.renderer,this.scene,camera,w,h)
     else this.renderer.render(this.scene,camera)
     shadow.autoUpdate = true
-    this.shadowView = {avatar,pose:p,rotation:this.rotation}
+    this.shadowView = {avatar,pose:p,rotation:this.rotation,distant}
   }
 
   // The bot sees only these independent, low-resolution camera views. Neither
@@ -477,6 +507,7 @@ export class Portraits {
   private capture(p: Figure, angle: Angle): Photo {
     const model = this.third()
     model.apply(p)
+    prepareView(model)
     for (const avatar of this.people) avatar.root.visible = avatar===model
     model.root.rotation.y = angle==='side' ? 1.43 : 0
     this.shadow.visible = this.room.visible = false
@@ -547,6 +578,7 @@ export class Portraits {
     const model = this.portraitModel ??= this.make()
     model.reflect(this.scene.environment!)
     model.apply(final)
+    prepareView(model)
     const target = new T.WebGLRenderTarget(size,size)
     if (!this.radiance) target.texture.colorSpace = T.SRGBColorSpace
     const eye = eyeLine(final)

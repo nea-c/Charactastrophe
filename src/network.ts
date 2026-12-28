@@ -1,5 +1,6 @@
 import type { Room } from 'trystero/mqtt'
 import { validName } from './identity'
+import { RELEASE } from './version'
 
 export type Mode = 'quick' | 'local'
 export interface Link {
@@ -18,7 +19,8 @@ type Packet = {
   name?: string
 }
 
-const appId = 'face-tug-p2p-3d-v11'
+// Isolate releases before peer discovery, including same-browser play.
+const appId = 'face-tug-p2p-3d-v11-'+RELEASE
 
 export function peerConfig() {
   // Trystero closes the channel and the peer in succession. Allow the web

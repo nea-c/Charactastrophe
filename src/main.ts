@@ -13,6 +13,7 @@ import type { Mode } from './network'
 import { applyLanguage, initialLanguage, localized, t, type Language, type Message } from './i18n'
 import { decodeResult, encodeResult, type MatchResult } from './result'
 import { preparePost } from './post'
+import { RELEASE } from './version'
 
 const pose: Figure = {
   ...DEFAULT, hair:5, hairColor:0x512e1c, beard:3, beardColor:0x512e1c, shirt:0x294b55, shirtMetal:58, skin:0x935836,
@@ -399,7 +400,8 @@ function controls() {
 }
 
 async function boot() {
-  by('#version').textContent = by('#patch-notes dt').textContent
+  by('#version').textContent = RELEASE
+  by('#patch-notes dt').textContent = RELEASE
   by('#btn-notes').onclick = () => notes.showModal()
   languageMenu()
   identityMenu()

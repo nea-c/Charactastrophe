@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { ribbonIndices, StrandIndex, strandMaterial } from './strands'
 
 const limit = (x: number) => Math.max(0,Math.min(1,x))
 interface Strand {
@@ -69,7 +70,9 @@ function follicles(g: T.BufferGeometry): Strand[] {
       })
     }
   }
-  return rows
+  // Neighbouring heights move together when the neck stretches. Keep those
+  // hairs contiguous so that their upload can be a single subrange.
+  return rows.sort((a,b) => a.y-b.y)
 }
 
 const divisions = [0,2,2,2,1,2,4,10,6,4,2,3,3,4,2,5,6,14,5,8]
@@ -194,15 +197,15 @@ interface Layout {
   anchors: number[]
   steps: number
   offset: Float32Array
-  index: Uint32Array
+  index: ReturnType<typeof ribbonIndices>
 }
 
 function arrange(style: number, source: Strand[]): Layout {
   const steps = divisions[style]
   const roots = source.filter(s => uses(style,s))
   const offset = new Float32Array(roots.length*(steps+1)*3)
-  const index = new Uint32Array(roots.length*steps*6)
-  let p=0, q=0, v=0
+  const index = ribbonIndices(new Uint8Array(roots.length).fill(steps),2)
+  let p=0
   const curve = new T.Vector3()
   const anchors = new Set<number>()
   for (const s of roots) {
@@ -212,15 +215,6 @@ function arrange(style: number, source: Strand[]): Layout {
       offset[p++] = curve.x
       offset[p++] = curve.y
       offset[p++] = curve.z
-      if (i) {
-        index[q++] = v-2
-        index[q++] = v
-        index[q++] = v-1
-        index[q++] = v-1
-        index[q++] = v
-        index[q++] = v+1
-      }
-      v+=2
     }
   }
   return {roots,anchors:[...anchors],steps,offset,index}
@@ -233,18 +227,13 @@ export class Whiskers {
   private lastScale = 0
   private lastVertical = 0
   private attached = new Float32Array()
-  readonly material = new T.MeshStandardMaterial({
-    vertexColors:true, roughness:.78, side:T.DoubleSide
-  })
+  private changed: Uint8Array
+  readonly material = strandMaterial(.78)
 
   constructor(private skin: T.BufferGeometry, group: T.Group, private layout: (type: number) => Layout) {
-    this.material.onBeforeCompile = shader => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;')
-    }
+    this.changed = new Uint8Array(skin.attributes.position.count)
     this.mesh = new T.Mesh(new T.BufferGeometry(),this.material)
     this.mesh.name = 'Beard'
-    this.mesh.frustumCulled = false
     group.add(this.mesh)
   }
 
@@ -270,34 +259,44 @@ export class Whiskers {
       this.mesh.geometry.dispose()
       const geom = this.mesh.geometry = new T.BufferGeometry()
       const size = roots.length*(steps+1)*6
-      for (const name of ['position','normal','color']) {
+      for (const name of ['position','normal']) {
         geom.setAttribute(name,new T.BufferAttribute(new Float32Array(size),3))
       }
-      geom.setIndex(new T.BufferAttribute(index,1))
+      geom.setAttribute('shade',new T.BufferAttribute(new Float32Array(size/3),1))
+      geom.setIndex(new StrandIndex(index))
     }
     this.type = style
     this.seen = pos.version
     const n = this.skin.attributes.normal
-    // Eyes and brows share the same skin buffer as the jaw. Only rebuild
-    // the beard when its attachment triangles or the head scale changed.
-    let moved = fresh || scale!==this.lastScale || vertical!==this.lastVertical
+    // A local change (for example to the lower jaw) only moves some roots.
+    // Check each shared skin vertex once, including its surface normal.
+    const all = fresh || scale!==this.lastScale || vertical!==this.lastVertical
     this.lastScale = scale
     this.lastVertical = vertical
-    let at = 0
+    let at = 0, moved = false
     for (const vertex of anchors) {
+      let dirty = all
       for (let i=vertex*3;i<vertex*3+3;i++) {
         const point = pos.array[i], normal = n.array[i]
-        if (this.attached[at]!==point || this.attached[at+1]!==normal) moved = true
+        if (this.attached[at]!==point || this.attached[at+1]!==normal) dirty = true
         this.attached[at++] = point
         this.attached[at++] = normal
       }
+      this.changed[vertex] = dirty ? 1 : 0
+      if (dirty) moved = true
     }
     if (!moved) return
-    const {position,normal,color} = this.mesh.geometry.attributes
+    const {position,normal,shade} = this.mesh.geometry.attributes
     const points = position.array, normals = normal.array
-    let idx=0, j=0
+    let idx=0, j=0, first=points.length, end=0
     for (const s of roots) {
       const {a,b,c,u,v,w} = s
+      if (!this.changed[a] && !this.changed[b] && !this.changed[c]) {
+        j += (steps+1)*3
+        idx += (steps+1)*6
+        continue
+      }
+      first = Math.min(first,idx)
       const x = pos.getX(a)*u+pos.getX(b)*v+pos.getX(c)*w
       const y = pos.getY(a)*u+pos.getY(b)*v+pos.getY(c)*w
       const z = pos.getZ(a)*u+pos.getZ(b)*v+pos.getZ(c)*w
@@ -324,13 +323,27 @@ export class Whiskers {
         normals[idx+1] = normals[idx+4] = ny*(1-.72*t)+.13
         normals[idx+2] = normals[idx+5] = nz+.24*t
         if (fresh) {
-          const shade = s.light*(.44+.67*Math.sqrt(t))
-          color.setXYZ(idx/3,shade*.8,shade*.8,shade*.8)
-          color.setXYZ(idx/3+1,shade,shade,shade)
+          const value = s.light*(.44+.67*Math.sqrt(t))
+          shade.setX(idx/3,value*.8)
+          shade.setX(idx/3+1,value)
         }
         idx+=6
       }
+      end = idx
     }
-    position.needsUpdate = normal.needsUpdate = true
+    for (const attribute of [position,normal]) {
+      if (!fresh && attribute instanceof T.BufferAttribute) {
+        // A culled beard may still have edits pending from earlier frames.
+        const pending = attribute.updateRanges[0]
+        if (pending) {
+          const start = Math.min(first,pending.start)
+          pending.count = Math.max(end,pending.start+pending.count)-start
+          pending.start = start
+        } else {
+          attribute.addUpdateRange(first,end-first)
+        }
+      }
+      attribute.needsUpdate = true
+    }
   }
 }

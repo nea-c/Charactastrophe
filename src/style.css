@@ -139,7 +139,7 @@ input { user-select: text; }
   background: var(--gold);
 }
 #btn-notes {
-  /* Keep the label centered where the former Details button sat. */
+  /* Use the Japanese title screen's anchor in both languages. */
   --notes-offset: 2.2em;
   position: fixed;
   right: calc(max(1.65vw,10px,env(safe-area-inset-right)) + var(--notes-offset));
@@ -152,7 +152,6 @@ input { user-select: text; }
   letter-spacing: .04em;
   text-shadow: 0 1px 3px #10130f;
 }
-#btn-notes:lang(en) { --notes-offset: 2.75em; }
 #version { font-size: 1.3em; }
 @media (hover: hover) {
   #btn-notes:hover { color: var(--gold); }

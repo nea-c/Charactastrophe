@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { ribbonIndices, StrandIndex } from './strands'
 
 const {sin,cos,sqrt,PI} = Math
 const tau = PI*2
@@ -14,11 +15,11 @@ export function groom(style: number) {
     return seed/4294967296
   }
   const jitter = () => random()*2-1
-  const pos: number[] = [], normals: number[] = [], colors: number[] = [], faces: number[] = []
+  const pos: number[] = [], normals: number[] = [], shades: number[] = [], segments: number[] = []
   const along = vec([0,0,0]), across = along.clone(), out = along.clone()
   const strand = (path: (t:number) => Point, size: number, steps: number, fade = .7) => {
     const points = Array.from({length:steps+1},(_,k) => vec(path(k/steps)))
-    const off = pos.length/3
+    segments.push(steps)
     const shade = .43+random()**1.55*1.24
     const spin = random()*tau
     across.set(sin(spin),.2*jitter(),cos(spin))
@@ -36,11 +37,7 @@ export function groom(style: number) {
         pos.push(p.x,p.y,p.z)
         normals.push(n.x,n.y,n.z)
         const light = value*(side===0 ? 1.17 : .84)
-        colors.push(light,light,light)
-        if (i && side!==1) {
-          const j = off+i*3+side+1
-          faces.push(j-3,j,j-2,j-2,j,j+1)
-        }
+        shades.push(light)
       }
     }
   }
@@ -212,7 +209,7 @@ export function groom(style: number) {
   const g = new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   g.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
-  g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-  g.setIndex(faces)
+  g.setAttribute('shade',new T.Float32BufferAttribute(shades,1))
+  g.setIndex(new StrandIndex(ribbonIndices(segments,3)))
   return g
 }
