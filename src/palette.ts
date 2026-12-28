@@ -2,6 +2,11 @@ export const hex = (n: number) => '#' + n.toString(16).padStart(6,'0')
 export const rgb = (color: number) => [color >>> 16,(color >> 8) & 255,color & 255]
 export const pack = (r: number,g: number,b: number) => (r << 16) | (g << 8) | b
 
+export function colorGap(a: number, b: number) {
+  const [r,g,blue] = rgb(a), [u,v,w] = rgb(b)
+  return Math.hypot(r-u,g-v,blue-w)
+}
+
 export function hsv(n: number, fallbackHue = 0) {
   const [r,g,b] = rgb(n)
   const top = Math.max(r,g,b)

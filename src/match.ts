@@ -1,5 +1,5 @@
-import { DEFAULT, bounded, excess, finishes, isChoice, isPaint, isStep, keys, limit, paints, shapeKeys, shapePage, shaved, type Figure, type Key } from './types'
-import { pack, rgb } from './palette'
+import { DEFAULT, bounded, excess, isChoice, isPaint, isStep, keys, limit, shapePage, shaved, type Figure, type Key } from './types'
+import { colorGap } from './palette'
 
 export const MATCH_MS = 180_000
 export const READY_MS = 3000
@@ -23,11 +23,6 @@ export function canBreak(used: readonly Key[], key: Key) {
 const factor: Partial<Record<Key,number>> = {
   shoulders:1.25, upperArm:1.25, chest:1.25, belly:1.25, forearm:1.12,
   hair:1.25, beard:1.25, gloss:.73
-}
-
-function colorGap(a: number, b: number) {
-  const [r,g,blue] = rgb(a), [u,v,w] = rgb(b)
-  return Math.hypot(r-u,g-v,blue-w)
 }
 
 function gap(key: Key, a: number, b: number) {
@@ -59,11 +54,12 @@ export function winner(match: Match): Side | null {
     const second = gap(key,value,original[1][key])
     let points = (second-first)*(factor[key] ?? 1)
     if (actual!==value) {
-      // Only the player who extended their target in this direction gets the
-      // bonus. Apply it after weighting so every feature has the same cap.
+      // The targets can now extend in the same direction. Award each
+      // matching extension independently so equal bonuses cancel out.
       const beyond = excess(actual)
-      const side = goal.findIndex(target => excess(target[key])*beyond>0)
-      if (side!==-1) points += (side===0 ? 1 : -1)*MAX_BREAK_BONUS*Math.abs(beyond)
+      const bonus = MAX_BREAK_BONUS*Math.abs(beyond)
+      if (excess(goal[0][key])*beyond>0) points += bonus
+      if (excess(goal[1][key])*beyond>0) points -= bonus
     }
     margin += points
   }
@@ -78,70 +74,19 @@ export function randomSeries(seed: number) {
   }
 }
 
-export function targets(seed: number, legacyFinishes = false): [Figure,Figure] {
+// Both peers, spectators and shared links replay the same independent
+// draws. A goal can match the starting avatar or the other player's goal.
+export function targets(seed: number): [Figure,Figure] {
   const random = randomSeries(seed)
-  const pick = <T>(options: readonly T[]) => options[Math.floor(random()*options.length)]
-  const a = {...DEFAULT}, b = {...DEFAULT}
-  const build: Key[] = ['shoulders','chest','upperArm','forearm','calf','thigh']
-  const bodySide = random() < .5 ? -1 : 1
-  for (const key of shapeKeys) {
-    const amount = Math.round(13+random()*34)
-    const sign = build.includes(key) && random()<.74 ? bodySide : random()<.5 ? -1 : 1
-    a[key] += sign*amount
-    b[key] -= sign*amount
+  const roll = () => {
+    const goal = {...DEFAULT}
+    for (const key of keys) goal[key] = Math.floor(random()*(limit(key)+1))
+    return goal
   }
-  for (const key of ['hair','beard'] as const) {
-    const n = limit(key)
-    a[key] = 1+Math.floor(random()*n)
-    b[key] = 1+(a[key]+Math.floor(random()*(n-1)))%n
-  }
-  const left = random()<.5 ? a : b
-  const right = left === a ? b : a
-  if (random()<.6 && left.hair !== shaved) {
-    left.beard = 0
-    right.hair = 0
-  }
-  const shift = Math.round(22+random()*45)
-  const [r,g,blue] = rgb(DEFAULT.skin)
-  const green = Math.round(shift*.88)
-  const cool = Math.round(shift*.72)
-  left.skin = pack(r+shift,g+green,blue+cool)
-  right.skin = pack(r-shift,g-green,blue-cool)
-  const shine = 13+Math.round(random()*14)
-  a.gloss += shine
-  b.gloss -= shine
-  // Sample the full RGB space. Keep both goals equally far from the starting
-  // colour in the scoring system and visibly distinct from each other.
-  const dye = (start: number, other?: number) => {
-    let color: number
-    do {
-      color = Math.floor(random()*0x1000000)
-    } while (colorGap(color,start)<100 || (other!==undefined && colorGap(color,other)<=100))
-    return color
-  }
-  for (const key of ['hairColor','beardColor','shirt','pants'] as const) {
-    a[key] = dye(DEFAULT[key])
-    b[key] = dye(DEFAULT[key],a[key])
-  }
-  // Give both players the same amount to change, on different surfaces
-  // that can both score. Older shared links used each target's own list.
-  const visible = (p: Figure) => paints.filter(c =>
-    (c!=='hairColor' || p.hair!==shaved) && (c!=='beardColor' || p.beard!==0))
-  const first = visible(a), second = visible(b)
-  const common = first.filter(c => second.includes(c))
-  for (const effect of [0,1] as const) {
-    if (random() > (effect === 0 ? .47 : .32)) continue
-    const surface = pick(legacyFinishes ? first : common)
-    const other = pick((legacyFinishes ? second : common).filter(c => c!==surface))
-    const amount = Math.round(effect === 0 ? 68+random()*32 : 35+random()*43)
-    a[finishes[surface][effect]] = amount
-    b[finishes[other][effect]] = amount
-  }
-  return [a,b]
+  return [roll(),roll()]
 }
 
 export class Match {
-  readonly original: [Figure,Figure]
   readonly goal: [Figure,Figure]
   readonly figure: Figure = {...DEFAULT}
   readonly snapshots: Figure[] = []
@@ -149,9 +94,8 @@ export class Match {
   readonly breaks: Breaks = [[],[]]
   readonly inputs: [Input,Input] = [{key:null,value:0},{key:null,value:0}]
 
-  constructor(readonly seed: number, legacyFinishes = false) {
-    this.original = targets(seed,legacyFinishes)
-    this.goal = [{...this.original[0]},{...this.original[1]}]
+  constructor(readonly seed: number, readonly original = targets(seed)) {
+    this.goal = [{...original[0]},{...original[1]}]
   }
 
   // Record the last shared state before each minute boundary. The final

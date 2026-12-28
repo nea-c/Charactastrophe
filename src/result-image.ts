@@ -5,7 +5,7 @@ export const imageWidth = 1920
 export const imageHeight = 1080
 const closeWidth = 548
 const fullWidth = imageWidth/2-closeWidth
-const angle = Math.PI*.215
+const angle = -Math.PI*.215
 
 // Project the sculpted vertices into each turntable view. The face follows
 // the eyes even on an elongated neck. Both full-body views fit every part.
@@ -43,7 +43,7 @@ export function resultViews(model: Character) {
   const crown = Math.min(top,eye+2.15*scale)
   const headY = Math.max(eye-.12*headSpan,crown-.42*headSpan)
   // Leave a little more space in front of the nose in the angled portrait.
-  const turnedX = turned.faceX+.05*headSpan*closeWidth/imageHeight
+  const turnedX = turned.faceX-.05*headSpan*closeWidth/imageHeight
   const bodySpan = Math.max((top-bottom)/.91,
     Math.max(front.right-front.left,turned.right-turned.left)*imageHeight/(.91*fullWidth))
   const bodyY = (bottom+top)/2

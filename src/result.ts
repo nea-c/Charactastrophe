@@ -1,4 +1,5 @@
 import { BREAK_COUNT, canBreak, Match, PHOTO_COUNT, type Breaks, type Side } from './match'
+import { archivedTargets } from './legacy-targets'
 import { bounded, DEFAULT, isPaint, keys, paints } from './types'
 
 // Stored in the shared result. A peer-supplied nickname never sets the
@@ -17,12 +18,14 @@ export interface MatchResult {
   side: Side
   winningSide: Side | null
   source: MatchSource | undefined // Only older links lack a recorded source.
+  format?: typeof LEGACY | typeof BALANCED | typeof FORMAT
 }
 
 // Header: format (5 bits), winner (2 bits), sharing player's side (1 bit).
 // Store the decision so later balance changes cannot change a shared verdict.
 const LEGACY = 4
-const FORMAT = 5
+const BALANCED = 5
+const FORMAT = 6
 const DRAW = 2
 const maxBreaks = 2*BREAK_COUNT
 const maxFrame = keys.length + 2*paints.length + maxBreaks
@@ -32,9 +35,9 @@ function base64url(data: number[]) {
   return btoa(String.fromCharCode(...data)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
 }
 
-export function encodeResult({match,side,winningSide,source}: MatchResult) {
+export function encodeResult({match,side,winningSide,source,format=FORMAT}: MatchResult) {
   const { seed, breaks, snapshots, figure, opened } = match
-  const header = ((source ? FORMAT : LEGACY)<<3) | ((winningSide ?? DRAW)<<1) | side
+  const header = (format<<3) | ((winningSide ?? DRAW)<<1) | side
   const bytes = [header,seed>>>24,seed>>>16&255,seed>>>8&255,seed&255]
   for (const list of breaks) {
     bytes.push(list.length,...list.map(key => keys.indexOf(key)))
@@ -66,11 +69,11 @@ export function decodeResult(code: string | null): MatchResult | undefined {
     const header = read()
     const decision = (header>>1)&3
     const format = header>>3
-    if ((format!==FORMAT && format!==LEGACY) || decision>DRAW) return
+    if ((format!==FORMAT && format!==BALANCED && format!==LEGACY) || decision>DRAW) return
     const winningSide = decision===DRAW ? null : decision as Side
     const side = (header&1) as Side
     const seed = read()*0x1000000+read()*0x10000+read()*256+read()
-    const match = new Match(seed,format===LEGACY)
+    const match = format===FORMAT ? new Match(seed) : new Match(seed,archivedTargets(seed,format===LEGACY))
     const breaks: Breaks = [[],[]]
     for (const list of breaks) {
       const count = read()
@@ -94,9 +97,9 @@ export function decodeResult(code: string | null): MatchResult | undefined {
       if (j===PHOTO_COUNT-1) Object.assign(match.figure,frame)
       else match.snapshots.push(frame)
     }
-    const source = format===FORMAT ? sources[read()] : undefined
-    if (format===FORMAT && (!source || (source.mode==='cpu' && side!==0))) return
-    const result = {match,side,winningSide,source}
+    const source = format===LEGACY ? undefined : sources[read()]
+    if (format!==LEGACY && (!source || (source.mode==='cpu' && side!==0))) return
+    const result: MatchResult = {match,side,winningSide,source,format}
     if (i!==data.length || encodeResult(result)!==code) return
     return result
   } catch {
