@@ -439,7 +439,7 @@ async function boot() {
   window.addEventListener('pointerdown',() => sound.unlock())
   window.addEventListener('keydown',() => sound.unlock())
   const params = new URL(location.href).searchParams
-  word.value = params.get('room')?.trim().slice(0,24) || String(1000+Math.floor(Math.random()*9000))
+  word.value = params.get('room')?.trim().slice(0,24) ?? ''
   // The 40 neutral previews are identical on every device. Load them
   // alongside the model instead of rendering and encoding them at startup.
   const [portraits,previews] = await Promise.all([

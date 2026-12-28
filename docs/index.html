@@ -6,10 +6,10 @@
     <meta name="theme-color" content="#171915">
     <link rel="icon" type="image/svg+xml" sizes="any" href="./favicon.svg">
     <title>キャラクリバトル</title>
-    <script type="module" crossorigin src="./assets/index-BmfNK87o.js"></script>
+    <script type="module" crossorigin src="./assets/index-BhYDdK1N.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/three-core-BeNDYTfQ.js">
     <link rel="modulepreload" crossorigin href="./assets/three-renderer-CitM2F9y.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-BXVtq-Yp.css">
+    <link rel="stylesheet" crossorigin href="./assets/index-DruGTe6m.css">
   </head>
   <body>
     <svg class="library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -111,7 +111,7 @@
               <button class="match" id="btn-quick" data-mode="quick" disabled data-text="quick">クイックマッチ</button>
               <form class="room" id="room-form" novalidate>
                 <label for="room-input" data-text="roomCode">合言葉</label>
-                <input id="room-input" aria-label="合言葉" data-aria="roomCode" placeholder="合言葉" maxlength="24" autocomplete="off" required>
+                <input id="room-input" aria-label="合言葉" data-aria="roomCode" maxlength="24" autocomplete="off" required>
                 <button id="btn-room" type="submit" disabled data-text="join">入室</button>
               </form>
             </div>
@@ -283,7 +283,12 @@
             <h2 data-text="creation">キャラクター作成</h2><small id="opponent"></small>
           </header>
           <nav class="parts" aria-label="部位" data-aria="category"></nav>
-          <div id="settings"></div>
+          <div id="settings">
+            <button id="break-limit" disabled aria-label="限界突破" data-aria="limit">
+              <svg class="mon" aria-hidden="true"><use href="#crest"/></svg>
+              <span data-text="limit">限界突破</span><b><small data-text="stock">残</small><i id="breaks-left">5</i></b>
+            </button>
+          </div>
           <footer class="tools">
             <button id="volume-toggle" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#volume"/></svg><b data-text="sound">効果音</b><span>入</span></button>
             <div id="activity" hidden><b data-text="rival">相手</b><span></span></div>
@@ -299,11 +304,7 @@
             <div class="label target"><span data-text="target">目標</span></div>
           </header>
           <div class="pair"><div id="countdown" hidden></div></div>
-          <nav class="views" aria-label="限界突破と視点" data-aria="views">
-            <button id="break-limit" disabled aria-label="限界突破" data-aria="limit">
-              <svg class="mon" aria-hidden="true"><use href="#crest"/></svg>
-              <span data-text="limit">限界突破</span><b><small data-text="stock">残</small><i id="breaks-left">5</i></b>
-            </button>
+          <nav class="views" aria-label="視点" data-aria="views">
             <div id="watch-bar" hidden>
               <b id="watch-title"></b>
               <div role="group" data-aria="perspective" aria-label="観戦視点">

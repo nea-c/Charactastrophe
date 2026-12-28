@@ -108,7 +108,7 @@ const messages = {
   current: ['編集中', 'Current'],
   time: ['残り時間', 'Time remaining'],
   target: ['目標', 'Target'],
-  views: ['限界突破と視点', 'Limit Break and camera views'],
+  views: ['視点', 'Camera views'],
   limit: ['限界突破', 'Limit Break'],
   stock: ['残', 'left'],
   full: ['全身', 'Full'],
@@ -187,7 +187,6 @@ export function applyLanguage(next: Language, remember = false) {
   for (const el of document.querySelectorAll<HTMLElement>('[data-language]')) {
     el.setAttribute('aria-pressed',String(el.dataset.language===next))
   }
-  document.querySelector<HTMLInputElement>('#room-input')!.placeholder = t('roomCode')
   document.querySelector<HTMLInputElement>('#nickname')!.placeholder = t('required')
 }
 

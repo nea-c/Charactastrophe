@@ -1,4 +1,4 @@
-import { BREAK_COUNT, canBreak, Match, PHOTO_COUNT, type Breaks, type Side } from './match'
+import { BREAK_COUNT, canBreak, Match, PHOTO_COUNT, targets, type Breaks, type Side } from './match'
 import { archivedTargets } from './legacy-targets'
 import { bounded, DEFAULT, isPaint, keys, paints } from './types'
 
@@ -18,14 +18,15 @@ export interface MatchResult {
   side: Side
   winningSide: Side | null
   source: MatchSource | undefined // Only older links lack a recorded source.
-  format?: typeof LEGACY | typeof BALANCED | typeof FORMAT
+  format?: typeof LEGACY | typeof BALANCED | typeof FULL_RGB | typeof FORMAT
 }
 
 // Header: format (5 bits), winner (2 bits), sharing player's side (1 bit).
 // Store the decision so later balance changes cannot change a shared verdict.
 const LEGACY = 4
 const BALANCED = 5
-const FORMAT = 6
+const FULL_RGB = 6
+const FORMAT = 7
 const DRAW = 2
 const maxBreaks = 2*BREAK_COUNT
 const maxFrame = keys.length + 2*paints.length + maxBreaks
@@ -69,11 +70,13 @@ export function decodeResult(code: string | null): MatchResult | undefined {
     const header = read()
     const decision = (header>>1)&3
     const format = header>>3
-    if ((format!==FORMAT && format!==BALANCED && format!==LEGACY) || decision>DRAW) return
+    if ((format!==FORMAT && format!==FULL_RGB && format!==BALANCED && format!==LEGACY) || decision>DRAW) return
     const winningSide = decision===DRAW ? null : decision as Side
     const side = (header&1) as Side
     const seed = read()*0x1000000+read()*0x10000+read()*256+read()
-    const match = format===FORMAT ? new Match(seed) : new Match(seed,archivedTargets(seed,format===LEGACY))
+    const original = format===FORMAT ? undefined :
+      format===FULL_RGB ? targets(seed,'rgb') : archivedTargets(seed,format===LEGACY)
+    const match = new Match(seed,original)
     const breaks: Breaks = [[],[]]
     for (const list of breaks) {
       const count = read()

@@ -259,7 +259,10 @@ export class Editor {
     }
     this.category = category
     this.page = page
-    this.pages = all('.subs button')
+    this.skill.hidden = !shapePage.has(kind)
+    const controls = this.skill.hidden ? settings : by('#settings > .subs')
+    controls.append(this.skill)
+    this.pages = all('.subs [data-page]')
     this.pages.forEach((el,i) => el.onclick = () => this.open(category,i))
     this.indicate(this.lastEdit)
     settings.scrollTop = 0

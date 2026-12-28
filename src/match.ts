@@ -1,5 +1,5 @@
 import { DEFAULT, bounded, excess, isChoice, isPaint, isStep, keys, limit, shapePage, shaved, type Figure, type Key } from './types'
-import { colorGap } from './palette'
+import { colorGap, fromHSV } from './palette'
 
 export const MATCH_MS = 180_000
 export const READY_MS = 3000
@@ -76,14 +76,26 @@ export function randomSeries(seed: number) {
 
 // Both peers, spectators and shared links replay the same independent
 // draws. A goal can match the starting avatar or the other player's goal.
-export function targets(seed: number): [Figure,Figure] {
+export function targets(seed: number, skinMode: 'mixed' | 'rgb' = 'mixed'): [Figure,Figure] {
   const random = randomSeries(seed)
   const roll = () => {
     const goal = {...DEFAULT}
     for (const key of keys) goal[key] = Math.floor(random()*(limit(key)+1))
     return goal
   }
-  return [roll(),roll()]
+  // Draw both full recipes first. Format 6 links use these exact values.
+  const goals: [Figure,Figure] = [roll(),roll()]
+  if (skinMode==='rgb') return goals
+  for (const goal of goals) {
+    if (random()>=.8) continue
+    const tone = random()
+    const hue = 13+15*random()
+    const saturation = .54+.10*random()-.37*tone
+    goal.skin = fromHSV(hue,saturation,.30+.70*tone)
+    goal.skinMetal = Math.floor(random()*11)
+    goal.skinGlow = Math.floor(random()*6)
+  }
+  return goals
 }
 
 export class Match {
