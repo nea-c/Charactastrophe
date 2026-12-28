@@ -3,18 +3,27 @@ import { localized, t } from './i18n'
 import { HIDDEN_NAME } from './identity'
 import { CAPACITY, TABLE_COUNT, findTable, member, type Board, type Request, type Table } from './tables'
 
-export function playerName(board: Board, id: string) {
+export type PlayerName = string | { number: number, name: string }
+
+export function playerName(board: Board, id: string): PlayerName {
   const p = member(board,id)!
-  const number = p.number+'P'
-  if (!p.name) return number+' '+HIDDEN_NAME
   const duplicate = board.members.some(other => other.id!==id && other.name===p.name)
-  return duplicate ? number+' '+p.name : p.name
+  if (p.name && !duplicate) return p.name
+  return {number:p.number,name:p.name || HIDDEN_NAME}
 }
 
-export function namedText(el: HTMLElement, name: string, suffix: string, prefix = '') {
+function playerNumber(number: number) {
+  const label = document.createElement('b')
+  label.className = 'player-number'
+  label.textContent = number+'P'
+  return label
+}
+
+export function namedText(el: HTMLElement, name: PlayerName, suffix: string, prefix = '') {
   const text = document.createElement('bdi')
   text.className = 'screen-name'
-  text.textContent = name
+  if (typeof name==='string') text.textContent = name
+  else text.append(playerNumber(name.number),' ',name.name)
   el.replaceChildren(prefix,text,suffix)
 }
 
@@ -92,13 +101,10 @@ export function showTables(board: Board, id: string, request: (req: Request) => 
     const table = findTable(board,p.watching || p.id)
     row.classList.toggle('self',p.id===id)
     row.classList.toggle('playing',!!table?.game && !p.watching)
-    const number = document.createElement('b')
-    number.textContent = p.number+'P'
-    row.append(number)
     const name = document.createElement('bdi')
     name.className = 'screen-name'
     name.textContent = p.name || HIDDEN_NAME
-    row.append(name)
+    row.append(playerNumber(p.number),name)
     if (p.id===id) {
       const me = document.createElement('span')
       me.textContent = t('me')

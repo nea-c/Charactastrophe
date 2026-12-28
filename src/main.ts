@@ -1,7 +1,7 @@
 import './style.css'
 import { Battle } from './battle'
 import { Club } from './club'
-import { namedText, spectatorMode } from './room-ui'
+import { namedText, spectatorMode, type PlayerName } from './room-ui'
 import { displayName, HIDDEN_NAME, loadIdentity, nickname, saveIdentity, type Identity } from './identity'
 import { Editor, by, all } from './editor'
 import { Portraits } from './face3d'
@@ -42,7 +42,7 @@ let battle: Battle | undefined
 let club: Club | undefined
 let lastSecond = -10
 let invited = ''
-let rivalName = ''
+let rivalName: PlayerName = ''
 let screen = 'lobby'
 let copyTimer = 0
 let noticeMessage: Message | null = 'loading'
@@ -169,7 +169,7 @@ function draw(match: Match, side: Side) {
   scene.change(match.figure,match.goal[side])
 }
 
-function result(data: MatchResult, shared = false, names?: string[]) {
+function result(data: MatchResult, shared = false, names?: PlayerName[]) {
   editor.end()
   const {match,side,winningSide,source} = data
   const me = match.goal[side], them = match.goal[1-side]

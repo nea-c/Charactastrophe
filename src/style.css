@@ -608,6 +608,7 @@ h1 span:last-child { color: var(--gold); letter-spacing: .03em; margin-left: .11
   white-space: nowrap;
   margin-left: auto;
 }
+.player-number { font: bold 1.05em var(--number); }
 .screen-name {
   display: block;
   min-width: 0;
@@ -1796,6 +1797,7 @@ h1 span:last-child { color: var(--gold); letter-spacing: .03em; margin-left: .11
   text-overflow: ellipsis;
 }
 #club-status { user-select: text; }
+#club-status .screen-name { display: inline; }
 #club-count { color: var(--ivory); font: bold 1em var(--number); }
 .room-panel ol { list-style: none; margin: 0; padding: 0; }
 .club-body { --table: clamp(70px,min(10.7dvh,6.4em),130px); }
@@ -1840,7 +1842,7 @@ h1 span:last-child { color: var(--gold); letter-spacing: .03em; margin-left: .11
   gap: .45em;
 }
 .club-members li:last-child { border-bottom: 1px solid var(--line); }
-.club-members li b { font: bold 1.17em var(--number); min-width: 1.7em; }
+.club-members li .player-number { font-size: 1.17em; min-width: 1.7em; }
 .club-members li .screen-name { font-weight: 600; font-size: .96em; }
 .club-members li span { font-size: .87em; white-space: nowrap; }
 .club-members li span:last-child { margin-left: auto; color: var(--muted); }
@@ -1920,7 +1922,7 @@ h1 span:last-child { color: var(--gold); letter-spacing: .03em; margin-left: .11
   .place { flex-direction: column; gap: .03em; }
   .place small { font-size: .62em; }
   .club-members li { gap: .15em; }
-  .club-members li b { min-width: 1.4em; }
+  .club-members li .player-number { min-width: 1.4em; }
   #club-exit, #club-copy { padding-inline: .55em; }
   .room-code { gap: .4em; }
 }

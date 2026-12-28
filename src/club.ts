@@ -4,14 +4,14 @@ import { t } from './i18n'
 import type { Identity } from './identity'
 import type { Match, Side } from './match'
 import { CustomRoom } from './room'
-import { playerName, prepareRoom, showTables, tableName, watchControls } from './room-ui'
+import { namedText, playerName, prepareRoom, showTables, tableName, watchControls, type PlayerName } from './room-ui'
 import { readFrame, ViewStream, type Screen } from './spectator'
 import { findTable, member, type Board, type Request } from './tables'
 
 interface Events {
-  pair: (host: boolean, table: string, rival: string, send: (data: string) => void) => Battle
+  pair: (host: boolean, table: string, rival: PlayerName, send: (data: string) => void) => Battle
   back: (interrupted: boolean) => void
-  watch: (frame: Screen, side: Side, fresh: boolean, names: string[]) => void
+  watch: (frame: Screen, side: Side, fresh: boolean, names: PlayerName[]) => void
   failed: (reason: 'roomFull' | 'lost') => void
 }
 
@@ -24,7 +24,7 @@ export class Club {
   private finished = false
   private watching = ''
   private selected: Side = 0
-  private names: string[] = []
+  private names: PlayerName[] = []
   private frame?: Screen
   private stream?: ViewStream
   private compact = false
@@ -95,7 +95,7 @@ export class Club {
       }
       this.names = target.seats.map(peer => playerName(board,peer))
       watchControls(board,target,watching,this.request)
-      by('#club-status').textContent = t('watching')+'　'+playerName(board,watching)
+      namedText(by('#club-status'),this.names[this.selected],'',t('watching')+'　')
       return
     }
     if (this.game || this.watching || this.returning) {
